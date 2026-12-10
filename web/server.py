@@ -1,21 +1,21 @@
 
 from flask import Flask, render_template
 from flask_sock import Sock
+from pathlib import Path
 
-# Creer le serveur Flask
 app = Flask(__name__)
-
-# Activer WebSocket
 sock = Sock(app)
 
+# Chemin vers les certificats
+BASE_DIR = Path(__file__).resolve().parent
+CERT_DIR = BASE_DIR / "certs"
 
-# Page principale
+
 @app.route("/")
 def home():
     return render_template("mobile.html")
 
 
-# Route de verification
 @app.route("/status")
 def status():
     return {
@@ -24,10 +24,13 @@ def status():
     }
 
 
-# Demarrer le serveur
 if __name__ == "__main__":
     app.run(
         host="0.0.0.0",
-        port=5000,
+        port=8443,
+        ssl_context=(
+            str(CERT_DIR / "server.crt"),
+            str(CERT_DIR / "server.key")
+        ),
         debug=False
     )
