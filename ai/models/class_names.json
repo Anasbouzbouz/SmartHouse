@@ -1,0 +1,7 @@
+{
+    "0": "OPEN_DOOR",
+    "1": "CLOSE_DOOR",
+    "2": "TURN_ON_LIGHTS",
+    "3": "UNUSED_CLASS",
+    "4": "TURN_OFF_LIGHTS"
+}
