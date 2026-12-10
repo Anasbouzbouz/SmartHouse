@@ -1,7 +1,8 @@
 {
-    "0": "OPEN_DOOR",
-    "1": "CLOSE_DOOR",
-    "2": "TURN_ON_LIGHTS",
-    "3": "UNUSED_CLASS",
-    "4": "TURN_OFF_LIGHTS"
+    "0": "ouvre_la_porte",
+    "1": "ferme_la_porte",
+    "2": "allume_la_lumiere",
+    "3": "eteins_la_lumiere",
+    "4": "allume_la_clim",
+    "5": "eteins_la_clim"
 }
