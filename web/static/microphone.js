@@ -66,7 +66,24 @@ async function startMicrophone() {
         };
 
         socket.onmessage = (event) => {
-            console.log("Serveur :", event.data);
+
+            const result = JSON.parse(event.data);
+
+            if (result.type === "prediction") {
+
+                document.getElementById("command").textContent =
+                    result.command
+                        ? result.command.replaceAll("_", " ")
+                        : "Commande non reconnue";
+
+                document.getElementById("confidence").textContent =
+                    "Confiance : " +
+                    (result.confidence * 100).toFixed(2) + " %";
+
+                document.getElementById("latency").textContent =
+                    "Latence : " +
+                    result.latency.toFixed(2) + " ms";
+            }
         };
 
         socket.onclose = async () => {

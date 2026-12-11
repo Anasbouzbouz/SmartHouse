@@ -2,12 +2,15 @@
 from flask import Flask, render_template
 from flask_sock import Sock
 from pathlib import Path
+from threading import Lock
 
 import json
 import numpy as np
-import soundfile as sf
+import time
 
 from audio.stream_processor import StreamProcessor
+from audio.preprocessing import extract_mfcc
+from ai.predictor import VoicePredictor
 
 
 app = Flask(__name__)
@@ -16,8 +19,11 @@ sock = Sock(app)
 BASE_DIR = Path(__file__).resolve().parent
 CERT_DIR = BASE_DIR / "certs"
 
-RECORD_DIR = BASE_DIR.parent / "audio" / "recordings"
-RECORD_DIR.mkdir(parents=True, exist_ok=True)
+# Charger le CNN une seule fois
+predictor = VoicePredictor()
+
+# Proteger le CNN contre les acces simultanes
+prediction_lock = Lock()
 
 
 @app.route("/")
@@ -49,7 +55,7 @@ def receive_audio(ws):
             if message is None:
                 break
 
-            # Recevoir la configuration audio
+            # Configuration audio du telephone
             if isinstance(message, str):
 
                 config = json.loads(message)
@@ -67,7 +73,7 @@ def receive_audio(ws):
 
                 continue
 
-            # Recevoir les blocs audio
+            # Reception des blocs audio
             if isinstance(message, bytes):
 
                 if processor is None:
@@ -84,26 +90,40 @@ def receive_audio(ws):
                 if not np.isfinite(audio).all():
                     continue
 
-                # Detecter automatiquement une commande
+                # Detecter un segment de parole
                 command_audio = processor.process(audio)
 
                 if command_audio is not None:
 
-                    path = RECORD_DIR / "last_command.wav"
+                    start = time.perf_counter()
 
-                    sf.write(
-                        path,
-                        command_audio,
-                        16000
-                    )
+                    # Extraire les MFCC
+                    mfcc = extract_mfcc(command_audio)
 
-                    print("\n--- AUDIO DETECTE ---")
-                    print("Sample rate : 16000 Hz")
-                    print("Samples :", len(command_audio))
-                    print("Duree :", round(
-                        len(command_audio) / 16000, 2
-                    ), "s")
-                    print("Fichier :", path)
+                    # Predire la commande
+                    with prediction_lock:
+                        command, confidence = predictor.predict(mfcc)
+
+                    latency = (
+                        time.perf_counter() - start
+                    ) * 1000
+
+                    print("\n--- COMMANDE VOCALE ---")
+                    print("Commande :", command)
+                    print("Confiance :", round(
+                        confidence * 100, 2
+                    ), "%")
+                    print("Latence :", round(
+                        latency, 2
+                    ), "ms")
+
+                    # Envoyer le resultat au telephone
+                    ws.send(json.dumps({
+                        "type": "prediction",
+                        "command": command,
+                        "confidence": confidence,
+                        "latency": latency
+                    }))
 
     except Exception as error:
 
