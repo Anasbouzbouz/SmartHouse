@@ -56,39 +56,79 @@ function updateFace(state, message) {
 // Bouton arret / redemarrage IA
 const aiButton = document.getElementById("ai-toggle");
 
+
 aiButton.addEventListener("click", async () => {
 
-    aiEnabled = !aiEnabled;
+    aiButton.disabled = true;
 
     const aiStatus = document.getElementById("ai-status");
 
-    if (!aiEnabled) {
+    try {
 
-        await stopMicrophone();
+        const route = aiEnabled
+            ? "/api/ai/stop"
+            : "/api/ai/start";
 
-        document.getElementById("start").disabled = true;
+        // Envoyer la demande au Raspberry Pi
+        const response = await fetch(route, {
+            method: "POST"
+        });
 
-        updateFace("disabled", "Assistant désactivé");
+        if (!response.ok) {
+            throw new Error("Erreur serveur");
+        }
 
-        aiStatus.textContent = "Arrêt local";
+        const result = await response.json();
 
-        aiButton.textContent = "Redémarrer le modèle IA";
+        // Recuperer le veritable etat du serveur
+        aiEnabled = result.ai_enabled;
 
-        aiButton.className = "primary";
+        if (!aiEnabled) {
 
-    } else {
+            await stopMicrophone();
 
-        document.getElementById("start").disabled = false;
+            document.getElementById("start").disabled = true;
 
-        updateFace("sleep", "Microphone en attente");
+            updateFace(
+                "disabled",
+                "Assistant désactivé"
+            );
 
-        aiStatus.textContent = "Disponible";
+            aiStatus.textContent = "IA désactivée";
 
-        aiButton.textContent = "Arrêter le modèle IA";
+            aiButton.textContent = "Redémarrer le modèle IA";
 
-        aiButton.className = "danger";
+            aiButton.className = "primary";
+
+        } else {
+
+            document.getElementById("start").disabled = false;
+
+            updateFace(
+                "waiting",
+                "Microphone en attente"
+            );
+
+            aiStatus.textContent = "IA disponible";
+
+            aiButton.textContent = "Arrêter le modèle IA";
+
+            aiButton.className = "danger";
+        }
+
+    } catch (error) {
+
+        aiStatus.textContent =
+            "Erreur de communication avec le serveur";
+
+        console.error(error);
+
+    } finally {
+
+        aiButton.disabled = false;
     }
 });
+
 
 
 // Observer le statut du microphone

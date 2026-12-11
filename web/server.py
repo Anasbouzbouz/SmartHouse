@@ -100,6 +100,13 @@ def receive_audio(ws):
                 if processor is None:
                     continue
 
+                # Bloquer l'audio si AmiNas ne peut pas ecouter
+                if not state_manager.can_listen():
+
+                    processor.reset()
+
+                    continue
+
                 if len(message) != 4096 * 4:
                     continue
 
@@ -145,9 +152,19 @@ def receive_audio(ws):
                     # Extraire les MFCC
                     mfcc = extract_mfcc(command_audio)
 
-                    # Predire la commande
                     with prediction_lock:
+
+                        # Verifier avant de lancer la prediction
+                        if not state_manager.can_listen():
+                            processor.reset()
+                            continue
+
                         command, confidence = predictor.predict(mfcc)
+
+                    # Ignorer le resultat si l'IA a ete arretee
+                    if not state_manager.can_listen():
+                        processor.reset()
+                        continue)
 
                     latency = (
                         time.perf_counter() - start
