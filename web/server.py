@@ -5,12 +5,19 @@ from pathlib import Path
 
 import json
 import numpy as np
+import soundfile as sf
+
+from audio.stream_processor import StreamProcessor
+
 
 app = Flask(__name__)
 sock = Sock(app)
 
 BASE_DIR = Path(__file__).resolve().parent
 CERT_DIR = BASE_DIR / "certs"
+
+RECORD_DIR = BASE_DIR.parent / "audio" / "recordings"
+RECORD_DIR.mkdir(parents=True, exist_ok=True)
 
 
 @app.route("/")
@@ -29,11 +36,9 @@ def status():
 @sock.route("/audio")
 def receive_audio(ws):
 
-    print("Microphone connecté.")
+    print("Microphone connecte")
 
-    sample_rate = None
-    total_samples = 0
-    received_blocks = 0
+    processor = None
 
     try:
 
@@ -44,7 +49,7 @@ def receive_audio(ws):
             if message is None:
                 break
 
-            # Reception de la configuration
+            # Recevoir la configuration audio
             if isinstance(message, str):
 
                 config = json.loads(message)
@@ -56,14 +61,16 @@ def receive_audio(ws):
                     if not 8000 <= sample_rate <= 192000:
                         break
 
+                    processor = StreamProcessor(sample_rate)
+
                     print("Sample rate :", sample_rate)
 
                 continue
 
-            # Reception des echantillons audio
+            # Recevoir les blocs audio
             if isinstance(message, bytes):
 
-                if sample_rate is None:
+                if processor is None:
                     continue
 
                 if len(message) != 4096 * 4:
@@ -77,27 +84,34 @@ def receive_audio(ws):
                 if not np.isfinite(audio).all():
                     continue
 
-                total_samples += len(audio)
-                received_blocks += 1
+                # Detecter automatiquement une commande
+                command_audio = processor.process(audio)
 
-                rms = np.sqrt(np.mean(audio ** 2))
+                if command_audio is not None:
 
-                # Afficher un bloc sur dix
-                if received_blocks % 10 == 0:
+                    path = RECORD_DIR / "last_command.wav"
 
-                    print(
-                        "Bloc :", received_blocks,
-                        "| Samples :", total_samples,
-                        "| RMS :", round(float(rms), 4)
+                    sf.write(
+                        path,
+                        command_audio,
+                        16000
                     )
+
+                    print("\n--- AUDIO DETECTE ---")
+                    print("Sample rate : 16000 Hz")
+                    print("Samples :", len(command_audio))
+                    print("Duree :", round(
+                        len(command_audio) / 16000, 2
+                    ), "s")
+                    print("Fichier :", path)
 
     except Exception as error:
 
-        print("Connexion terminée :", error)
+        print("Connexion terminee :", error)
 
     finally:
 
-        print("Microphone déconnecté.")
+        print("Microphone deconnecte")
 
 
 if __name__ == "__main__":
