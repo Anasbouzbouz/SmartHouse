@@ -7,6 +7,9 @@ try:
     print("Initialisation du PIR...")
     sleep(60)
 
+    print("Attente de stabilisation...")
+    pir.wait_for_no_motion()
+
     print("Capteur pret.")
 
     while True:
