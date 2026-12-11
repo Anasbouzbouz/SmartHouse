@@ -3,11 +3,14 @@ let stream = null;
 let audioContext = null;
 let analyser = null;
 let animationId = null;
+let socket = null;
+let processor = null;
 
 const statusText = document.getElementById("status");
 const level = document.getElementById("level");
 const startButton = document.getElementById("start");
 const stopButton = document.getElementById("stop");
+
 
 async function startMicrophone() {
 
@@ -15,7 +18,7 @@ async function startMicrophone() {
 
     try {
 
-        // Demander l'autorisation du microphone
+        // Capturer le microphone
         stream = await navigator.mediaDevices.getUserMedia({
             audio: {
                 channelCount: 1,
@@ -24,21 +27,72 @@ async function startMicrophone() {
             }
         });
 
-        // Creer le contexte audio
         audioContext = new AudioContext();
         await audioContext.resume();
 
-        // Recuperer le signal du microphone
         const source =
             audioContext.createMediaStreamSource(stream);
 
-        // Creer un analyseur audio
+        // Analyse du niveau sonore
         analyser = audioContext.createAnalyser();
         analyser.fftSize = 2048;
 
         source.connect(analyser);
 
-        statusText.textContent = "Microphone actif";
+        // Charger AudioWorklet
+        await audioContext.audioWorklet.addModule(
+            "/static/audio-processor.js"
+        );
+
+        processor = new AudioWorkletNode(
+            audioContext,
+            "audio-processor"
+        );
+
+        // Connexion WebSocket securisee
+        socket = new WebSocket(
+            `wss://${window.location.host}/audio`
+        );
+
+        socket.onopen = () => {
+
+            socket.send(JSON.stringify({
+                type: "config",
+                sample_rate: audioContext.sampleRate
+            }));
+
+            statusText.textContent =
+                "Microphone connecté au Raspberry Pi";
+        };
+
+        socket.onmessage = (event) => {
+            console.log("Serveur :", event.data);
+        };
+
+        socket.onclose = async () => {
+            await stopMicrophone();
+            statusText.textContent = "Serveur déconnecté";
+        };
+
+        // Envoyer les blocs audio
+        processor.port.onmessage = (event) => {
+
+            if (socket &&
+                socket.readyState === WebSocket.OPEN &&
+                socket.bufferedAmount < 262144) {
+
+                socket.send(event.data.buffer);
+            }
+        };
+
+        source.connect(processor);
+
+        // Maintenir le traitement sans retour sonore
+        const mute = audioContext.createGain();
+        mute.gain.value = 0;
+
+        processor.connect(mute);
+        mute.connect(audioContext.destination);
 
         document.getElementById("sample-rate").textContent =
             "Sample rate : " + audioContext.sampleRate + " Hz";
@@ -50,13 +104,13 @@ async function startMicrophone() {
     } catch (error) {
 
         await stopMicrophone();
-        statusText.textContent = "Erreur : " + error.message;
 
+        statusText.textContent =
+            "Erreur : " + error.message;
     }
 }
 
 
-// Mesurer le niveau sonore
 function updateLevel() {
 
     const data = new Float32Array(analyser.fftSize);
@@ -77,10 +131,21 @@ function updateLevel() {
 }
 
 
-// Arreter le microphone
 async function stopMicrophone() {
 
     cancelAnimationFrame(animationId);
+
+    if (processor) {
+        processor.port.onmessage = null;
+        processor.disconnect();
+        processor = null;
+    }
+
+    if (socket) {
+        socket.onclose = null;
+        socket.close();
+        socket = null;
+    }
 
     if (stream) {
         stream.getTracks().forEach(track => track.stop());
