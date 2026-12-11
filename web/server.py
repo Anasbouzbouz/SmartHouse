@@ -164,7 +164,7 @@ def receive_audio(ws):
                     # Ignorer le resultat si l'IA a ete arretee
                     if not state_manager.can_listen():
                         processor.reset()
-                        continue)
+                        continue
 
                     latency = (
                         time.perf_counter() - start
