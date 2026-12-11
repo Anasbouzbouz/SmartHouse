@@ -3,6 +3,7 @@ from flask import Flask, render_template
 from flask_sock import Sock
 from pathlib import Path
 from threading import Lock
+from control.state_manager import StateManager, AssistantState
 
 import json
 import numpy as np
@@ -22,6 +23,8 @@ CERT_DIR = BASE_DIR / "certs"
 # Charger le CNN une seule fois
 predictor = VoicePredictor()
 
+state_manager = StateManager()
+
 # Proteger le CNN contre les acces simultanes
 prediction_lock = Lock()
 
@@ -38,8 +41,23 @@ def assistant():
 def status():
     return {
         "assistant": "AmiNas",
-        "status": "connected"
+        "status": "connected",
+        **state_manager.get_status()
     }
+@app.route("/api/ai/stop", methods=["POST"])
+def stop_ai():
+
+    state_manager.disable_ai()
+
+    return state_manager.get_status()
+
+
+@app.route("/api/ai/start", methods=["POST"])
+def start_ai():
+
+    state_manager.enable_ai()
+
+    return state_manager.get_status()
 
 
 @sock.route("/audio")
