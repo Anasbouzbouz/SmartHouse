@@ -1,0 +1,213 @@
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #0b1120;
+    color: #f8fafc;
+    font-family: Arial, sans-serif;
+}
+
+.app {
+    max-width: 600px;
+    margin: auto;
+    padding: 20px;
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+}
+
+h1 {
+    color: #60a5fa;
+    margin: 0;
+    font-size: 32px;
+}
+
+h2, h3 {
+    margin: 10px 0;
+}
+
+p {
+    color: #94a3b8;
+    margin: 8px 0;
+}
+
+.connection {
+    color: #4ade80;
+    font-size: 13px;
+}
+
+.assistant-card,
+.prediction-card,
+.ai-card {
+    background: #101d31;
+    border: 1px solid #1e293b;
+    border-radius: 20px;
+    padding: 20px;
+    margin-bottom: 20px;
+    text-align: center;
+}
+
+#state-text,
+#command {
+    color: #93c5fd;
+}
+
+#face {
+    width: 100%;
+    max-width: 420px;
+    margin: auto;
+}
+
+progress {
+    width: 100%;
+    height: 12px;
+    accent-color: #60a5fa;
+}
+
+button {
+    font-family: inherit;
+    font-size: 14px;
+    cursor: pointer;
+    color: white;
+    border: none;
+    border-radius: 12px;
+    padding: 14px;
+}
+
+button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.button-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 15px;
+}
+
+.button-row button {
+    flex: 1;
+}
+
+.primary {
+    background: #2563eb;
+}
+
+.secondary {
+    background: #334155;
+}
+
+.danger {
+    background: #dc2626;
+    width: 100%;
+}
+
+.device-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.device,
+.sensor {
+    position: relative;
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 16px;
+    padding: 16px;
+    text-align: left;
+    min-height: 125px;
+}
+
+.device {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    transition: background 0.2s;
+}
+
+.device.active {
+    background: #19334a;
+    border-color: #60a5fa;
+}
+
+.device-icon {
+    font-size: 25px;
+}
+
+.device-state {
+    color: #94a3b8;
+    font-size: 13px;
+}
+
+.device.active .device-state {
+    color: #93c5fd;
+}
+
+.switch {
+    position: absolute;
+    top: 20px;
+    right: 15px;
+    width: 34px;
+    height: 19px;
+    border-radius: 20px;
+    background: #475569;
+}
+
+.switch::after {
+    content: "";
+    position: absolute;
+    width: 13px;
+    height: 13px;
+    top: 3px;
+    left: 3px;
+    border-radius: 50%;
+    background: white;
+    transition: transform 0.2s;
+}
+
+.device.active .switch {
+    background: #2563eb;
+}
+
+.device.active .switch::after {
+    transform: translateX(15px);
+}
+
+.sensor h2 {
+    color: #f8fafc;
+    font-size: 26px;
+}
+
+.ai-card {
+    margin-top: 20px;
+}
+
+.muted {
+    font-size: 12px;
+}
+
+@media (max-width: 360px) {
+
+    .app {
+        padding: 12px;
+    }
+
+    .device,
+    .sensor {
+        padding: 12px;
+    }
+
+    .button-row {
+        flex-direction: column;
+    }
+}
