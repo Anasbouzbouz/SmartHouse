@@ -1,0 +1,186 @@
+
+.aminas-face {
+    width: 100%;
+    max-width: 480px;
+    display: block;
+    margin: auto;
+}
+
+/* Couleur principale du visage */
+
+.eye,
+.mouth-sleep,
+.mouth-talking,
+.thinking-dots {
+    fill: #60a5fa;
+}
+
+.eyes-closed,
+.mouth-smile,
+.listening-waves,
+.mouth-error {
+    fill: none;
+    stroke: #60a5fa;
+    stroke-width: 7;
+    stroke-linecap: round;
+}
+
+.eyes-disabled,
+.mouth-disabled {
+    fill: none;
+    stroke: #64748b;
+    stroke-width: 7;
+    stroke-linecap: round;
+}
+
+.sleep-symbol {
+    fill: #93c5fd;
+    font-size: 23px;
+}
+
+/* Masquer les expressions par defaut */
+
+.eyes-open,
+.eyes-closed,
+.eyes-disabled,
+.sleep-symbol,
+.mouth-smile,
+.mouth-sleep,
+.mouth-talking,
+.thinking-dots,
+.listening-waves,
+.mouth-disabled,
+.mouth-error {
+    display: none;
+}
+
+/* SLEEP */
+
+[data-state="sleep"] .eyes-closed,
+[data-state="sleep"] .mouth-sleep,
+[data-state="sleep"] .sleep-symbol {
+    display: block;
+}
+
+/* Yeux ouverts */
+
+[data-state="awake"] .eyes-open,
+[data-state="waiting"] .eyes-open,
+[data-state="listening"] .eyes-open,
+[data-state="thinking"] .eyes-open,
+[data-state="talking"] .eyes-open,
+[data-state="success"] .eyes-open,
+[data-state="error"] .eyes-open {
+    display: block;
+}
+
+/* Sourire */
+
+[data-state="awake"] .mouth-smile,
+[data-state="waiting"] .mouth-smile,
+[data-state="success"] .mouth-smile {
+    display: block;
+}
+
+/* LISTENING */
+
+[data-state="listening"] .listening-waves {
+    display: block;
+    animation: pulse 1s infinite;
+}
+
+/* THINKING */
+
+[data-state="thinking"] .thinking-dots {
+    display: block;
+    animation: pulse 0.9s infinite;
+}
+
+/* TALKING */
+
+[data-state="talking"] .mouth-talking {
+    display: block;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: talking 0.3s infinite;
+}
+
+/* SUCCESS */
+
+[data-state="success"] .eye,
+[data-state="success"] .mouth-smile {
+    fill: #4ade80;
+}
+
+[data-state="success"] .mouth-smile {
+    fill: none;
+    stroke: #4ade80;
+}
+
+/* ERROR */
+
+[data-state="error"] .mouth-error {
+    display: block;
+    stroke: #f87171;
+}
+
+/* DISABLED */
+
+[data-state="disabled"] .eyes-disabled,
+[data-state="disabled"] .mouth-disabled {
+    display: block;
+}
+
+/* Animation des yeux */
+
+.eye {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: blink 5s infinite;
+}
+
+.sleep-symbol {
+    animation: sleeping 2.5s infinite;
+}
+
+@keyframes blink {
+    0%, 45%, 49%, 100% {
+        transform: scaleY(1);
+    }
+
+    47% {
+        transform: scaleY(0.08);
+    }
+}
+
+@keyframes talking {
+    0%, 100% {
+        transform: scaleY(0.25);
+    }
+
+    50% {
+        transform: scaleY(1.3);
+    }
+}
+
+@keyframes sleeping {
+    0%, 100% {
+        transform: translateY(0);
+        opacity: 0.5;
+    }
+
+    50% {
+        transform: translateY(-8px);
+        opacity: 1;
+    }
+}
+
+@keyframes pulse {
+    0%, 100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.3;
+    }
+}

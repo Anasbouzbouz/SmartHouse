@@ -30,6 +30,9 @@ prediction_lock = Lock()
 def home():
     return render_template("mobile.html")
 
+@app.route("/assistant")
+def assistant():
+    return render_template("assistant.html")
 
 @app.route("/status")
 def status():
