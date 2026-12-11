@@ -184,3 +184,21 @@
         opacity: 0.3;
     }
 }
+[data-state="listening"] .listening-waves {
+    display: block;
+    stroke: #60a5fa;
+    stroke-width: 5;
+    animation: listeningPulse 0.7s infinite;
+}
+
+@keyframes listeningPulse {
+    0%, 100% {
+        opacity: 1;
+        stroke-width: 4;
+    }
+
+    50% {
+        opacity: 0.5;
+        stroke-width: 7;
+    }
+}

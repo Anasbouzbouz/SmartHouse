@@ -94,9 +94,33 @@ def receive_audio(ws):
                     continue
 
                 # Detecter un segment de parole
+                was_recording = processor.recording
+
                 command_audio = processor.process(audio)
 
+                # Debut de parole
+                if not was_recording and processor.recording:
+
+                    ws.send(json.dumps({
+                        "type": "state",
+                        "state": "listening"
+                    }))
+
+                # Fin de capture sans commande valide
+                if was_recording and not processor.recording:
+                    if command_audio is None:
+
+                        ws.send(json.dumps({
+                            "type": "state",
+                            "state": "waiting"
+                        }))
+
                 if command_audio is not None:
+
+                    ws.send(json.dumps({
+                        "type": "state",
+                        "state": "thinking"
+                    }))
 
                     start = time.perf_counter()
 

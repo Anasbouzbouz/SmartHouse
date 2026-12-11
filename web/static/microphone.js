@@ -65,26 +65,94 @@ async function startMicrophone() {
                 "Microphone connecté au Raspberry Pi";
         };
 
+        
+let thinkingStart = 0;
+let animationTimer = null;
+
         socket.onmessage = (event) => {
 
             const result = JSON.parse(event.data);
 
+            clearTimeout(animationTimer);
+
+            if (!aiEnabled) {
+                return;
+            }
+
+            // Reception des etats du serveur
+            if (result.type === "state") {
+
+                if (result.state === "listening") {
+
+                    updateFace("listening", "Je vous écoute...");
+
+                } else if (result.state === "thinking") {
+
+                    thinkingStart = performance.now();
+
+                    updateFace("thinking", "Analyse en cours...");
+
+                } else if (result.state === "waiting") {
+
+                    updateFace("waiting", "En attente de commande");
+                }
+
+                return;
+            }
+
+            // Reception de la prediction
             if (result.type === "prediction") {
 
-                document.getElementById("command").textContent =
-                    result.command
-                        ? result.command.replaceAll("_", " ")
-                        : "Commande non reconnue";
+                const elapsed = performance.now() - thinkingStart;
 
-                document.getElementById("confidence").textContent =
-                    "Confiance : " +
-                    (result.confidence * 100).toFixed(2) + " %";
+                const delay = Math.max(0, 700 - elapsed);
 
-                document.getElementById("latency").textContent =
-                    "Latence : " +
-                    result.latency.toFixed(2) + " ms";
+                animationTimer = setTimeout(() => {
+
+                    if (!aiEnabled || !socket ||
+                        socket.readyState !== WebSocket.OPEN) {
+                        return;
+                    }
+
+                    document.getElementById("command").textContent =
+                        result.command
+                            ? result.command.replaceAll("_", " ")
+                            : "Commande non reconnue";
+
+                    document.getElementById("confidence").textContent =
+                        "Confiance : " +
+                        (result.confidence * 100).toFixed(2) + " %";
+
+                    document.getElementById("latency").textContent =
+                        "Latence : " +
+                        result.latency.toFixed(2) + " ms";
+
+                    if (result.command) {
+
+                        updateFace("success", "Commande reconnue");
+
+                    } else {
+
+                        updateFace("error", "Je n'ai pas compris");
+                    }
+
+                    animationTimer = setTimeout(() => {
+
+                        if (aiEnabled && socket &&
+                            socket.readyState === WebSocket.OPEN) {
+
+                            updateFace(
+                                "waiting",
+                                "En attente de commande"
+                            );
+                        }
+
+                    }, 1500);
+
+                }, delay);
             }
         };
+
 
         socket.onclose = async () => {
             await stopMicrophone();
