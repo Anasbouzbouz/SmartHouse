@@ -12,7 +12,7 @@ class StreamProcessor:
         self.target_rate = 16000
 
         # Parametres de detection
-        self.threshold = 0.02
+        self.threshold = 0.04
         self.silence_duration = 0.6
         self.max_duration = 3.0
         self.min_duration = 0.3
