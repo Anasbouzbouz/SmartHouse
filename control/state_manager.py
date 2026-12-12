@@ -50,7 +50,7 @@ class StateManager:
             self.state = state
             self.last_activity = time.monotonic()
 
-            print("AmiNas state:", state.value)
+            print("ALUMO state:", state.value)
 
             return True
 
@@ -124,7 +124,7 @@ class StateManager:
 
                 self.state = AssistantState.SLEEP
 
-                print("AmiNas returned to sleep")
+                print("ALUMO returned to sleep")
 
                 return True
 

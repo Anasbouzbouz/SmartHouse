@@ -4,7 +4,7 @@ from flask_sock import Sock
 from pathlib import Path
 from threading import Lock
 from control.state_manager import StateManager, AssistantState
-
+from config import ASSISTANT_NAME
 import json
 import numpy as np
 import time
@@ -40,7 +40,7 @@ def assistant():
 @app.route("/status")
 def status():
     return {
-        "assistant": "AmiNas",
+        "assistant": ASSISTANT_NAME,
         "status": "connected",
         **state_manager.get_status()
     }
