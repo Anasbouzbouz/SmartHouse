@@ -1,10 +1,13 @@
 
-from flask import Flask, render_template
+from flask import Flask, render_template, request, jsonify
 from flask_sock import Sock
+
 from pathlib import Path
 from threading import Lock
 from control.state_manager import StateManager, AssistantState
 from config import ASSISTANT_NAME
+from hardware.actuators import ActuatorManager
+import atexit
 import json
 import numpy as np
 import time
@@ -24,6 +27,11 @@ CERT_DIR = BASE_DIR / "certs"
 predictor = VoicePredictor()
 
 state_manager = StateManager()
+# Initialiser les composants materiels
+actuators = ActuatorManager()
+
+# Liberer les GPIO lors de l'arret normal
+atexit.register(actuators.close)
 
 # Proteger le CNN contre les acces simultanes
 prediction_lock = Lock()
@@ -59,6 +67,85 @@ def start_ai():
 
     return state_manager.get_status()
 
+
+# Recuperer l'etat des equipements
+@app.route("/api/devices", methods=["GET"])
+def get_devices():
+
+    status = actuators.get_status()
+
+    return jsonify({
+        "light": status["light"],
+        "door": status["door_open"],
+        "ac": status["fan"],
+        "security": False
+    })
+
+
+# Commander un equipement
+@app.route("/api/device/<name>", methods=["POST"])
+def control_device(name):
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "error": "Invalid JSON"
+        }), 400
+
+    enabled = data.get("enabled")
+
+    if not isinstance(enabled, bool):
+        return jsonify({
+            "error": "Invalid state"
+        }), 400
+
+    try:
+
+        if name == "light":
+
+            if enabled:
+                actuators.light_on()
+            else:
+                actuators.light_off()
+
+        elif name == "door":
+
+            if enabled:
+                actuators.open_door()
+            else:
+                actuators.close_door()
+
+        elif name == "ac":
+
+            if enabled:
+                actuators.fan_on()
+            else:
+                actuators.fan_off()
+
+        elif name == "security":
+
+            return jsonify({
+                "error": "Security system unavailable"
+            }), 503
+
+        else:
+
+            return jsonify({
+                "error": "Unknown device"
+            }), 404
+
+        print("Manual command:", name, enabled)
+
+        return get_devices()
+
+    except Exception as error:
+
+        print("Hardware error:", error)
+
+        return jsonify({
+            "error": "Hardware error"
+        }), 500
 
 @sock.route("/audio")
 def receive_audio(ws):

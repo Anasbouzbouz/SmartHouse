@@ -5,9 +5,11 @@ const face = new AmiNasFace("face");
 let aiEnabled = true;
 
 // Etat simule des equipements
+
+// Etat reel des equipements
 const devices = {
     light: false,
-    door: false,
+    door: null,
     ac: false,
     security: false
 };
@@ -20,26 +22,115 @@ const deviceLabels = {
 };
 
 
-// Controle manuel
-document.querySelectorAll(".device").forEach(button => {
+// Actualiser les boutons
+function renderDevices() {
 
-    button.addEventListener("click", () => {
+    document.querySelectorAll(".device").forEach(button => {
 
         const name = button.dataset.device;
 
-        devices[name] = !devices[name];
+        if (!(name in devices)) {
+            return;
+        }
+
+        const enabled = devices[name];
 
         button.classList.toggle(
             "active",
-            devices[name]
+            enabled === true
         );
 
-        button.querySelector(".device-state").textContent =
-            deviceLabels[name][devices[name] ? 1 : 0];
+        const label = button.querySelector(".device-state");
 
-        console.log("Simulation :", name, devices[name]);
+        if (name === "security") {
+            label.textContent = "Indisponible";
+            button.disabled = true;
+            return;
+        }
+
+        label.textContent = enabled === null
+            ? "Inconnue"
+            : deviceLabels[name][enabled ? 1 : 0];
     });
+}
 
+
+// Recuperer les etats depuis le Raspberry Pi
+async function loadDevices() {
+
+    const response = await fetch("/api/devices");
+
+    if (!response.ok) {
+        throw new Error("Erreur serveur");
+    }
+
+    const result = await response.json();
+
+    Object.assign(devices, result);
+
+    renderDevices();
+}
+
+
+// Controle manuel reel
+document.querySelectorAll(".device").forEach(button => {
+
+    button.addEventListener("click", async () => {
+
+        const name = button.dataset.device;
+
+        if (name === "security") {
+            return;
+        }
+
+        button.disabled = true;
+
+        try {
+
+            const enabled = devices[name] !== true;
+
+            const response = await fetch(
+                `/api/device/${name}`,
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        enabled: enabled
+                    })
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error("Commande non executee");
+            }
+
+            const result = await response.json();
+
+            Object.assign(devices, result);
+
+            renderDevices();
+
+            console.log("Commande executee :", name);
+
+        } catch (error) {
+
+            console.error(error);
+
+            alert("Impossible de commander cet équipement.");
+
+        } finally {
+
+            button.disabled = false;
+        }
+    });
+});
+
+
+// Synchronisation initiale
+loadDevices().catch(error => {
+    console.error("Erreur de synchronisation :", error);
 });
 
 
