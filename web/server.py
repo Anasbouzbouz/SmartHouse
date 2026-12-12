@@ -178,6 +178,8 @@ def receive_audio(ws):
                     processor = StreamProcessor(sample_rate)
 
                     print("Sample rate :", sample_rate)
+                    state_manager.set_state(AssistantState.WAITING)
+                    state_manager.reset_activity()
 
                 continue
 
@@ -206,12 +208,26 @@ def receive_audio(ws):
                     continue
 
                 # Detecter un segment de parole
+# Detecter un segment de parole
                 was_recording = processor.recording
 
                 command_audio = processor.process(audio)
 
+                # Verifier les 10 secondes d'inactivite
+                if not processor.recording and command_audio is None:
+
+                    if state_manager.check_inactivity():
+
+                        ws.send(json.dumps({
+                            "type": "state",
+                            "state": "sleep"
+                        }))
+
                 # Debut de parole
+# Debut de parole
                 if not was_recording and processor.recording:
+
+                    state_manager.set_state(AssistantState.LISTENING)
 
                     ws.send(json.dumps({
                         "type": "state",
@@ -221,7 +237,8 @@ def receive_audio(ws):
                 # Fin de capture sans commande valide
                 if was_recording and not processor.recording:
                     if command_audio is None:
-
+                        state_manager.set_state(AssistantState.WAITING)
+                        
                         ws.send(json.dumps({
                             "type": "state",
                             "state": "waiting"
@@ -273,6 +290,7 @@ def receive_audio(ws):
                         "confidence": confidence,
                         "latency": latency
                     }))
+                    state_manager.set_state(AssistantState.WAITING)
 
     except Exception as error:
 

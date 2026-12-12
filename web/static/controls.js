@@ -205,6 +205,7 @@ aiButton.addEventListener("click", async () => {
             aiButton.textContent = "Arrêter le modèle IA";
 
             aiButton.className = "danger";
+            await startMicrophone();
         }
 
     } catch (error) {

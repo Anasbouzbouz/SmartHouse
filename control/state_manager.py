@@ -112,9 +112,6 @@ class StateManager:
             if not self.ai_enabled:
                 return False
 
-            if not WAKE_WORD_ENABLED:
-                return False
-
             if self.state != AssistantState.WAITING:
                 return False
 
@@ -129,7 +126,6 @@ class StateManager:
                 return True
 
             return False
-
     # Recuperer le statut global
     def get_status(self):
 
