@@ -14,10 +14,6 @@ import json
 import numpy as np
 import time
 
-from config import (
-    ASSISTANT_NAME,
-    AUDIO_COOLDOWN
-)
 
 from control.state_manager import StateManager, AssistantState
 from control.command_manager import CommandManager
@@ -76,6 +72,9 @@ session_lock = Lock()
 interaction_lock = Lock()
 
 intrusion_pending = Event()
+manual_busy = Event()
+audio_epoch = 0
+mic_ready = False
 
 
 # ==========================================
@@ -152,7 +151,7 @@ def speak_response(ws, processor, response):
 
     try:
 
-        if isinstance(response, str):
+        if isinstance(response, (str, dict)):
 
             if state_manager.set_state(
                 AssistantState.TALKING
@@ -177,6 +176,42 @@ def speak_response(ws, processor, response):
             send_state(ws, "waiting")
 
 
+def manual_response(command):
+    global audio_epoch
+    with interaction_lock:
+        manual_busy.set()
+        audio_epoch += 1
+        previous = state_manager.get_state()
+        try:
+            response = command_manager.execute(command)
+            if command == "desactive_la_securite":
+                intrusion_pending.clear()
+            state_manager.set_state(AssistantState.TALKING)
+            spoken = speaker.speak(response)
+            time.sleep(AUDIO_COOLDOWN)
+            return response, spoken
+        finally:
+            audio_epoch += 1
+            target = (AssistantState.SLEEP if not mic_ready or previous == "sleep"
+                      else AssistantState.WAITING)
+            state_manager.set_state(target)
+            manual_busy.clear()
+
+
+@app.route("/api/measure/<name>", methods=["POST"])
+def announce_measure(name):
+    commands = {"temperature": "demande_temperature",
+                "humidity": "demande_humidite"}
+    if name not in commands:
+        return jsonify(error="Unknown measurement"), 404
+    try:
+        response, spoken = manual_response(commands[name])
+        return jsonify(response=response, spoken=spoken, **state_manager.get_status())
+    except Exception as error:
+        print("Measurement error:", error)
+        return jsonify(error="Measurement error"), 500
+
+
 # ==========================================
 # PAGES WEB
 # ==========================================
@@ -199,6 +234,7 @@ def status():
     return {
         "assistant": ASSISTANT_NAME,
         "status": "connected",
+        "manual_busy": manual_busy.is_set(),
         **state_manager.get_status()
     }
 
@@ -301,7 +337,7 @@ def control_device(name):
 
         command = commands[name][int(enabled)]
 
-        response = command_manager.execute(command)
+        response, spoken = manual_response(command)
 
         if response == "security_unavailable":
 
@@ -311,7 +347,7 @@ def control_device(name):
 
         print("Manual command:", command)
 
-        return jsonify(device_status())
+        return jsonify(**device_status(), response=response, spoken=spoken, assistant_state=state_manager.get_state())
 
     except Exception as error:
 
@@ -328,6 +364,9 @@ def control_device(name):
 
 @sock.route("/audio")
 def receive_audio(ws):
+
+    global mic_ready
+    seen_epoch = audio_epoch
 
     # Une seule session microphone active
     if not session_lock.acquire(blocking=False):
@@ -367,11 +406,10 @@ def receive_audio(ws):
                     )
 
                     print("Sample rate:", sample_rate)
+                    mic_ready = True
 
-                    state_manager.set_state(
-                        AssistantState.WAITING
-                    )
-
+                    if not manual_busy.is_set():
+                        state_manager.set_state(AssistantState.WAITING)
                     state_manager.reset_activity()
 
                 continue
@@ -380,6 +418,15 @@ def receive_audio(ws):
                 continue
 
             if processor is None:
+                continue
+
+            if seen_epoch != audio_epoch:
+                processor.reset()
+                seen_epoch = audio_epoch
+                continue
+
+            if manual_busy.is_set():
+                processor.reset()
                 continue
 
             # Ignorer l'audio si l'IA est indisponible
@@ -458,7 +505,7 @@ def receive_audio(ws):
 
             with interaction_lock:
 
-                if not state_manager.can_listen():
+                if seen_epoch != audio_epoch or not state_manager.can_listen():
 
                     processor.reset()
                     continue
@@ -558,9 +605,9 @@ def receive_audio(ws):
         if processor is not None:
             processor.reset()
 
-        state_manager.set_state(
-            AssistantState.WAITING
-        )
+        mic_ready = False
+        if not manual_busy.is_set():
+            state_manager.set_state(AssistantState.SLEEP)
 
         session_lock.release()
 

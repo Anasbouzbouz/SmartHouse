@@ -26,6 +26,28 @@ const deviceLabels = {
 const pendingDevices = new Set();
 let deviceRevision = 0;
 let polling = false;
+let manualSpeaking = false;
+let remoteManualSpeaking = false;
+
+async function manualRequest(url, options) {
+    manualSpeaking = true;
+    if (aiEnabled) updateFace("talking", "Alumo vous répond...");
+    try {
+        const response = await fetch(url, options);
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Erreur serveur");
+        const outcome = document.getElementById("execution-result");
+        if (outcome) outcome.textContent = result.spoken ? "Confirmation vocale terminée" : "Action traitée — audio indisponible";
+        return result;
+    } finally {
+        manualSpeaking = false;
+        try {
+            const status = await fetch("/status", {cache: "no-store"}).then(r => r.json());
+            if (aiEnabled) updateFace(status.state, status.state === "sleep" ? "Alumo est en veille..." : "En attente de commande");
+        } catch (error) { console.error(error); }
+    }
+}
+
 
 function applyDevices(result) {
     deviceRevision++;
@@ -96,7 +118,7 @@ document.querySelectorAll(".device").forEach(button => {
 
         const name = button.dataset.device;
 
-        if (pendingDevices.size || (name === "security" && !devices.security_available)) {
+        if (manualSpeaking || pendingDevices.size || (name === "security" && !devices.security_available)) {
             return;
         }
 
@@ -108,7 +130,7 @@ document.querySelectorAll(".device").forEach(button => {
 
             const enabled = devices[name] !== true;
 
-            const response = await fetch(
+            const result = await manualRequest(
                 `/api/device/${name}`,
                 {
                     method: "POST",
@@ -121,11 +143,6 @@ document.querySelectorAll(".device").forEach(button => {
                 }
             );
 
-            if (!response.ok) {
-                throw new Error("Commande non executee");
-            }
-
-            const result = await response.json();
 
             applyDevices(result);
 
@@ -302,3 +319,42 @@ async function refreshDashboard() {
 }
 refreshDashboard();
 setInterval(refreshDashboard, 3000);
+
+for (const name of ["temperature", "humidity"]) {
+    const card = document.getElementById(name)?.closest(".sensor");
+    if (!card) continue;
+    card.style.cursor = "pointer";
+    card.tabIndex = 0;
+    card.setAttribute("role", "button");
+    card.setAttribute("aria-label", "Annoncer " + name);
+    const announce = async () => {
+        if (manualSpeaking || pendingDevices.size) return;
+        try {
+            const result = await manualRequest(`/api/measure/${name}`, {method: "POST"});
+            const value = result.response?.value;
+            if (Number.isFinite(value)) document.getElementById(name).textContent = value.toFixed(1) + (name === "temperature" ? " °C" : " %");
+        } catch (error) { console.error(error); alert("Mesure indisponible."); }
+    };
+    card.addEventListener("click", announce);
+    card.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); announce(); }
+    });
+}
+
+// Synchroniser les annonces lancees depuis une autre page.
+let statusPolling = false;
+setInterval(async () => {
+    if (statusPolling) return;
+    statusPolling = true;
+    try {
+        const response = await fetch("/status", {cache: "no-store"});
+        if (!response.ok) return;
+        const data = await response.json();
+        const wasBusy = remoteManualSpeaking;
+        remoteManualSpeaking = !!data.manual_busy;
+        if (!manualSpeaking && aiEnabled && (remoteManualSpeaking || wasBusy)) {
+            updateFace(data.state, remoteManualSpeaking ? "Alumo vous répond..." : "En attente de commande");
+        }
+    } catch (error) { console.error(error); }
+    finally { statusPolling = false; }
+}, 300);

@@ -251,6 +251,8 @@ async function startMicrophone() {
 
             if (aiEnabled &&
                 !audioPaused &&
+                !manualSpeaking &&
+                !remoteManualSpeaking &&
                 socket === currentSocket &&
                 socket.readyState === WebSocket.OPEN &&
                 socket.bufferedAmount < 262144) {
