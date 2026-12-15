@@ -1,5 +1,5 @@
-from threading import Thread, Event, RLock
 
+from threading import Thread, Event, RLock
 from config import SECURITY_DISTANCE_CM
 
 
@@ -33,9 +33,16 @@ class SecurityManager:
         with self.lock:
 
             if not self.sensors.ultrasonic_available():
+                print("Ultrasonic sensor unavailable.")
                 return False
 
+            if self.enabled:
+                return True
+
             self.enabled = True
+            self.intrusion = False
+
+            self.actuators.buzzer_off()
 
             print("Security enabled.")
 
@@ -52,6 +59,7 @@ class SecurityManager:
             self.actuators.buzzer_off()
 
             print("Security disabled.")
+            print("Buzzer OFF")
 
             return True
 
@@ -79,32 +87,28 @@ class SecurityManager:
 
                             if distance is not None:
 
-                                if distance <= SECURITY_DISTANCE_CM:
+                                if (
+                                    0 <= distance <= SECURITY_DISTANCE_CM
+                                    and not self.intrusion
+                                ):
 
-                                    if not self.intrusion:
+                                    self.intrusion = True
 
-                                        self.intrusion = True
+                                    self.actuators.buzzer_on()
 
-                                        self.actuators.buzzer_on()
+                                    print(
+                                        "Intrusion detected:",
+                                        distance,
+                                        "cm"
+                                    )
 
-                                        print(
-                                            "Intrusion detected:",
-                                            distance,
-                                            "cm"
-                                        )
+                                    print("Buzzer ON")
 
-                                        notify = True
+                                    notify = True
 
-                                elif distance > SECURITY_DISTANCE_CM + 5:
-
-                                    if self.intrusion:
-
-                                        self.intrusion = False
-
-                                        self.actuators.buzzer_off()
-
-                # Notification en dehors du verrou
+                # Notification vocale
                 if notify and self.on_intrusion is not None:
+
                     self.on_intrusion()
 
             except Exception as error:
@@ -113,7 +117,7 @@ class SecurityManager:
 
             self.stop_event.wait(0.2)
 
-    # Recuperer l'etat de la securite
+    # Etat de la securite
     def get_status(self):
 
         with self.lock:
@@ -126,7 +130,7 @@ class SecurityManager:
                     self.sensors.ultrasonic_available()
             }
 
-    # Liberation des ressources
+    # Arret du systeme
     def close(self):
 
         self.stop_event.set()
