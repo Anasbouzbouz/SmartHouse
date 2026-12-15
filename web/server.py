@@ -4,7 +4,11 @@ from flask_sock import Sock
 
 from pathlib import Path
 from threading import Lock, Event
-
+from config import (
+    ASSISTANT_NAME,
+    AUDIO_COOLDOWN,
+    LCD_ENABLED
+)
 import atexit
 import json
 import numpy as np
@@ -46,6 +50,27 @@ actuators = ActuatorManager()
 sensors = SensorManager()
 speaker = Speaker()
 
+# Initialisation du LCD
+display = None
+
+if LCD_ENABLED:
+
+    try:
+
+        from hardware.display import DisplayManager
+
+        display = DisplayManager(state_manager)
+
+        display.start()
+
+        print("ALUMO LCD started.")
+
+    except Exception as error:
+
+        print("LCD initialization error:", error)
+
+        display = None
+
 prediction_lock = Lock()
 session_lock = Lock()
 interaction_lock = Lock()
@@ -81,10 +106,12 @@ command_manager = CommandManager(
 
 def cleanup():
 
+    if display is not None:
+        display.close()
+
     security.close()
     sensors.close()
     actuators.close()
-
 
 atexit.register(cleanup)
 
