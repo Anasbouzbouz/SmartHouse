@@ -1,23 +1,20 @@
-
 import spidev
 from gpiozero import OutputDevice
 from time import sleep
 
 # Configuration GPIO
-DC = OutputDevice(22, initial_value=False)
-RST = OutputDevice(27, initial_value=True)
-BL = OutputDevice(18, initial_value=True)
+DC = OutputDevice(22)
+RST = OutputDevice(27)
+BL = OutputDevice(18)
 
-# Resolution LCD
 WIDTH = 320
 HEIGHT = 480
 
 # Configuration SPI
 spi = spidev.SpiDev()
 spi.open(0, 0)
-spi.max_speed_hz = 4000000
+spi.max_speed_hz = 16000000
 spi.mode = 0
-spi.bits_per_word = 8
 
 
 def command(value):
@@ -32,26 +29,23 @@ def data(values):
 
 def init_lcd():
 
-    print("Reset materiel...")
-
+    # Reset materiel
     RST.on()
-    sleep(0.2)
-
+    sleep(0.1)
     RST.off()
-    sleep(0.2)
-
+    sleep(0.1)
     RST.on()
-    sleep(0.3)
+    sleep(0.15)
 
     # Reset logiciel
     command(0x01)
-    sleep(0.2)
+    sleep(0.15)
 
     # Sortie du mode veille
     command(0x11)
-    sleep(0.3)
+    sleep(0.15)
 
-    # Format RGB565
+    # Format des pixels RGB565
     command(0x3A)
     data([0x55])
 
@@ -62,42 +56,23 @@ def init_lcd():
     # Inversion des couleurs
     command(0x21)
 
-    # Mode normal
-    command(0x13)
+    # Activer l'affichage
+    command(0x29)
     sleep(0.1)
 
-    # Activer affichage
-    command(0x29)
-    sleep(0.2)
-
-    # Activer retroeclairage
+    # Activer le retroeclairage
     BL.on()
-
-    print("LCD initialise.")
 
 
 def fill_screen(color):
 
-    x_end = WIDTH - 1
-    y_end = HEIGHT - 1
-
     # Zone horizontale
     command(0x2A)
-
-    data([
-        0, 0,
-        (x_end >> 8) & 0xFF,
-        x_end & 0xFF
-    ])
+    data([0, 0, 1, 63])
 
     # Zone verticale
     command(0x2B)
-
-    data([
-        0, 0,
-        (y_end >> 8) & 0xFF,
-        y_end & 0xFF
-    ])
+    data([0, 0, 1, 223])
 
     # Ecriture dans la memoire LCD
     command(0x2C)
@@ -107,60 +82,35 @@ def fill_screen(color):
 
     pixels = bytes([high, low]) * (WIDTH * HEIGHT)
 
-    DC.on()
-
-    # Transmission par blocs
-    for i in range(0, len(pixels), 4096):
-        spi.writebytes2(pixels[i:i + 4096])
+    data(pixels)
 
 
 try:
-
     print("Initialisation LCD...")
-
     init_lcd()
 
-    colors = [
-        ("Rouge", 0xF800),
-        ("Vert", 0x07E0),
-        ("Bleu", 0x001F),
-        ("Blanc", 0xFFFF)
-    ]
+    print("Rouge")
+    fill_screen(0xF800)
+    sleep(3)
 
-    for name, color in colors:
+    print("Vert")
+    fill_screen(0x07E0)
+    sleep(3)
 
-        print(name)
+    print("Bleu")
+    fill_screen(0x001F)
+    sleep(3)
 
-        fill_screen(color)
-
-        BL.on()
-
-        sleep(3)
+    print("Blanc")
+    fill_screen(0xFFFF)
+    sleep(3)
 
     print("Test termine.")
-    print("LCD maintenu allume.")
-    print("Ctrl+C pour quitter.")
-
-    while True:
-        sleep(1)
-
-except KeyboardInterrupt:
-
-    print("\nArret du test.")
-
-except Exception as error:
-
-    print("Erreur LCD :", error)
-    raise
+    input("Appuyez sur Entree pour quitter...")
 
 finally:
-
     BL.off()
-
     spi.close()
-
     DC.close()
     RST.close()
     BL.close()
-
-    print("Ressources liberees.")
