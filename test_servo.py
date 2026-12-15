@@ -13,16 +13,26 @@ servo = AngularServo(
 try:
     while True:
 
-        print("Porte fermee : 0 degre")
-        servo.angle = 0
-        sleep(3)
+        value = input("Angle (0-180) ou q pour quitter : ")
 
-        print("Porte ouverte : 120 degres")
-        servo.angle = 120
-        sleep(3)
+        if value.lower() == "q":
+            break
 
-except KeyboardInterrupt:
-    print("Test termine.")
+        try:
+            angle = float(value)
+
+            if 0 <= angle <= 180:
+
+                servo.angle = angle
+                print("Position :", angle)
+                sleep(1)
+                servo.detach()
+
+            else:
+                print("Angle invalide.")
+
+        except ValueError:
+            print("Entrez un nombre.")
 
 finally:
     servo.detach()
