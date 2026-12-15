@@ -358,3 +358,89 @@ setInterval(async () => {
     } catch (error) { console.error(error); }
     finally { statusPolling = false; }
 }, 300);
+// ==========================================
+// ALERTE VISUELLE DE SECURITE
+// ==========================================
+
+const securityAlert = document.createElement("section");
+
+securityAlert.id = "security-alert";
+
+securityAlert.setAttribute("role", "alert");
+
+securityAlert.style.cssText = `
+    display: none;
+    background: #450a0a;
+    border: 2px solid #ef4444;
+    border-radius: 16px;
+    padding: 20px;
+    margin: 15px 0;
+    color: #fecaca;
+`;
+
+securityAlert.innerHTML = `
+    <h2 style="color: #f87171;">
+        🚨 ALERTE DE SÉCURITÉ
+    </h2>
+
+    <p>Présence détectée dans la zone protégée.</p>
+
+    <p id="alert-distance"></p>
+
+    <p style="color: #f87171;">
+        ● Alarme sonore active
+    </p>
+
+    <p>Désactivez la sécurité pour arrêter l'alarme.</p>
+`;
+
+document.querySelector(".header").after(securityAlert);
+
+let securityPolling = false;
+
+async function refreshSecurityAlert() {
+
+    if (securityPolling) return;
+
+    securityPolling = true;
+
+    try {
+
+        const response = await fetch(
+            "/api/security",
+            { cache: "no-store" }
+        );
+
+        if (!response.ok) return;
+
+        const status = await response.json();
+
+        if (status.enabled && status.intrusion) {
+
+            securityAlert.style.display = "block";
+
+            document.getElementById(
+                "alert-distance"
+            ).textContent = Number.isFinite(status.distance)
+                ? "Distance actuelle : " +
+                  status.distance.toFixed(1) + " cm"
+                : "Distance indisponible";
+
+        } else {
+
+            securityAlert.style.display = "none";
+        }
+
+    } catch (error) {
+
+        console.error("Erreur surveillance :", error);
+
+    } finally {
+
+        securityPolling = false;
+    }
+}
+
+refreshSecurityAlert();
+
+setInterval(refreshSecurityAlert, 500);
