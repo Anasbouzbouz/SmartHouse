@@ -14,11 +14,11 @@ try:
     while True:
 
         print("Porte fermee : 0 degre")
-        servo.angle = 0
+        servo.angle = 90
         sleep(3)
 
         print("Porte ouverte : 120 degres")
-        servo.angle = 120
+        servo.angle = 180
         sleep(3)
 
 except KeyboardInterrupt:
