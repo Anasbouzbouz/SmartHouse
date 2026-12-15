@@ -1,17 +1,18 @@
-
 // Initialiser le visage
 const face = new AmiNasFace("face");
 
 let aiEnabled = true;
 
-// Etat simule des equipements
+
 
 // Etat reel des equipements
 const devices = {
     light: false,
     door: null,
     ac: false,
-    security: false
+    security: false,
+    security_available: false,
+    intrusion: false
 };
 
 const deviceLabels = {
@@ -21,6 +22,16 @@ const deviceLabels = {
     security: ["Désactivée", "Activée"]
 };
 
+
+const pendingDevices = new Set();
+let deviceRevision = 0;
+let polling = false;
+
+function applyDevices(result) {
+    deviceRevision++;
+    Object.assign(devices, result);
+    renderDevices();
+}
 
 // Actualiser les boutons
 function renderDevices() {
@@ -42,12 +53,17 @@ function renderDevices() {
 
         const label = button.querySelector(".device-state");
 
-        if (name === "security") {
+        if (name === "security" && !devices.security_available) {
             label.textContent = "Indisponible";
             button.disabled = true;
             return;
         }
 
+        button.disabled = pendingDevices.has(name);
+        if (name === "security" && devices.intrusion) {
+            label.textContent = "Présence détectée";
+            return;
+        }
         label.textContent = enabled === null
             ? "Inconnue"
             : deviceLabels[name][enabled ? 1 : 0];
@@ -58,7 +74,8 @@ function renderDevices() {
 // Recuperer les etats depuis le Raspberry Pi
 async function loadDevices() {
 
-    const response = await fetch("/api/devices");
+    const revision = deviceRevision;
+    const response = await fetch("/api/devices", {cache: "no-store"});
 
     if (!response.ok) {
         throw new Error("Erreur serveur");
@@ -66,9 +83,9 @@ async function loadDevices() {
 
     const result = await response.json();
 
-    Object.assign(devices, result);
-
-    renderDevices();
+    if (revision === deviceRevision && !pendingDevices.size) {
+        applyDevices(result);
+    }
 }
 
 
@@ -79,10 +96,12 @@ document.querySelectorAll(".device").forEach(button => {
 
         const name = button.dataset.device;
 
-        if (name === "security") {
+        if (pendingDevices.size || (name === "security" && !devices.security_available)) {
             return;
         }
 
+        pendingDevices.add(name);
+        deviceRevision++;
         button.disabled = true;
 
         try {
@@ -108,9 +127,7 @@ document.querySelectorAll(".device").forEach(button => {
 
             const result = await response.json();
 
-            Object.assign(devices, result);
-
-            renderDevices();
+            applyDevices(result);
 
             console.log("Commande executee :", name);
 
@@ -122,7 +139,8 @@ document.querySelectorAll(".device").forEach(button => {
 
         } finally {
 
-            button.disabled = false;
+            pendingDevices.delete(name);
+            renderDevices();
         }
     });
 });
@@ -256,3 +274,31 @@ observer.observe(microphoneStatus, {
     characterData: true,
     subtree: true
 });
+
+async function refreshDashboard() {
+    if (polling) return;
+    polling = true;
+    try {
+        const results = await Promise.allSettled([
+            loadDevices(),
+            fetch("/api/sensors", {cache: "no-store"}).then(async response => {
+                if (!response.ok) throw new Error("Capteurs indisponibles");
+                const data = await response.json();
+                document.getElementById("temperature").textContent =
+                    Number.isFinite(data.temperature) ? data.temperature.toFixed(1) + " °C" : "-- °C";
+                document.getElementById("humidity").textContent =
+                    Number.isFinite(data.humidity) ? data.humidity.toFixed(1) + " %" : "-- %";
+            })
+        ]);
+        if (results[1].status === "rejected") {
+            document.getElementById("temperature").textContent = "-- °C";
+            document.getElementById("humidity").textContent = "-- %";
+        }
+        document.querySelector(".connection").textContent =
+            results[0].status === "fulfilled" ? "● Connecté" : "● Déconnecté";
+    } finally {
+        polling = false;
+    }
+}
+refreshDashboard();
+setInterval(refreshDashboard, 3000);

@@ -1,11 +1,10 @@
-
 let stream = null;
 let audioContext = null;
 let analyser = null;
 let animationId = null;
 let socket = null;
 let processor = null;
-
+let audioPaused = false;
 let thinkingStart = 0;
 let animationTimer = null;
 let starting = false;
@@ -102,11 +101,11 @@ async function startMicrophone() {
         // ==================================
 
         socket.onopen = () => {
-
+            
             if (!aiEnabled || socket !== currentSocket) {
                 return;
             }
-
+            audioPaused = false;
             socket.send(JSON.stringify({
                 type: "config",
                 sample_rate: audioContext.sampleRate
@@ -140,8 +139,12 @@ async function startMicrophone() {
             // Reception des etats
             if (result.type === "state") {
 
+                audioPaused = (
+                        result.state === "talking" ||
+                        result.state === "thinking" ||
+                        result.state === "disabled"
+                    );
                 if (result.state === "sleep") {
-
                     updateFace(
                         "sleep",
                         "Alumo est en veille..."
@@ -202,68 +205,23 @@ async function startMicrophone() {
 
             if (result.type === "prediction") {
 
-                const elapsed =
-                    performance.now() - thinkingStart;
+                if (result.devices) applyDevices(result.devices);
+                document.getElementById("command").textContent = result.command
+                    ? result.command.replaceAll("_", " ") : "Commande non reconnue";
+                document.getElementById("confidence").textContent =
+                    "Confiance : " + (result.confidence * 100).toFixed(2) + " %";
+                document.getElementById("latency").textContent =
+                    "Latence : " + result.latency.toFixed(2) + " ms";
+                const outcome = document.getElementById("execution-result");
+                if (result.executed && result.response && typeof result.response === "object") {
+                    const unit = result.response.type === "temperature" ? " °C" : " %";
+                    outcome.textContent = "Mesure : " + result.response.value + unit;
+                } else {
+                    outcome.textContent = result.executed ? "Commande exécutée" : "Commande non exécutée";
+                }
+                updateFace(result.executed ? "success" : "error",
+                    result.executed ? "Commande exécutée" : "Commande non exécutée");
 
-                const delay =
-                    Math.max(0, 700 - elapsed);
-
-                animationTimer = setTimeout(() => {
-
-                    if (!aiEnabled ||
-                        socket !== currentSocket ||
-                        socket.readyState !== WebSocket.OPEN) {
-                        return;
-                    }
-
-                    document.getElementById("command").textContent =
-                        result.command
-                            ? result.command.replaceAll("_", " ")
-                            : "Commande non reconnue";
-
-                    document.getElementById("confidence").textContent =
-                        "Confiance : " +
-                        (result.confidence * 100).toFixed(2) +
-                        " %";
-
-                    document.getElementById("latency").textContent =
-                        "Latence : " +
-                        result.latency.toFixed(2) +
-                        " ms";
-
-
-                    if (result.command) {
-
-                        updateFace(
-                            "success",
-                            "Commande reconnue"
-                        );
-
-                    } else {
-
-                        updateFace(
-                            "error",
-                            "Je n'ai pas compris"
-                        );
-                    }
-
-
-                    // Retour a l'etat waiting
-                    animationTimer = setTimeout(() => {
-
-                        if (aiEnabled &&
-                            socket === currentSocket &&
-                            socket.readyState === WebSocket.OPEN) {
-
-                            updateFace(
-                                "waiting",
-                                "En attente de commande"
-                            );
-                        }
-
-                    }, 1500);
-
-                }, delay);
             }
         };
 
@@ -292,6 +250,7 @@ async function startMicrophone() {
         processor.port.onmessage = (event) => {
 
             if (aiEnabled &&
+                !audioPaused &&
                 socket === currentSocket &&
                 socket.readyState === WebSocket.OPEN &&
                 socket.bufferedAmount < 262144) {

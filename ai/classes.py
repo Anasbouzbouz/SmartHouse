@@ -1,12 +1,20 @@
-
-# Correspondance entre les classes du modèle CNN et les commandes
-
+# Commandes actuellement reconnues
 COMMANDS = {
-    0: "OPEN_DOOR",
-    1: "CLOSE_DOOR",
-    2: "TURN_ON_LIGHTS",
-    4: "TURN_OFF_LIGHTS"
+    0: "ouvre_la_porte",
+    1: "ferme_la_porte",
+    2: "allume_la_lumiere",
+    3: "eteins_la_lumiere",
+    4: "allume_la_clim",
+    5: "eteins_la_clim"
 }
 
-# Classe 3 : classe inutilisée
-UNUSED_CLASS = 3
+# Commandes supplementaires prevues
+FUTURE_COMMANDS = (
+    "active_la_securite",
+    "desactive_la_securite",
+    "demande_temperature",
+    "demande_humidite",
+    "inconnue"
+)
+
+WAKE_WORD = "alumo"
