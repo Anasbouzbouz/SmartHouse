@@ -1,9 +1,8 @@
-
 from enum import Enum
 from threading import RLock
 import time
 
-from config import INACTIVITY_TIMEOUT, WAKE_WORD_ENABLED
+from config import INACTIVITY_TIMEOUT
 
 
 class AssistantState(str, Enum):
@@ -26,11 +25,8 @@ class StateManager:
         self.lock = RLock()
         self.ai_enabled = True
 
-        self.state = (
-            AssistantState.SLEEP
-            if WAKE_WORD_ENABLED
-            else AssistantState.WAITING
-        )
+        # Demarrer en veille
+        self.state = AssistantState.SLEEP
 
         self.last_activity = time.monotonic()
 
@@ -58,6 +54,7 @@ class StateManager:
     def get_state(self):
 
         with self.lock:
+
             return self.state.value
 
     # Autoriser la reception audio
@@ -67,6 +64,7 @@ class StateManager:
 
             return self.ai_enabled and self.state in (
                 AssistantState.SLEEP,
+                AssistantState.AWAKE,
                 AssistantState.WAITING,
                 AssistantState.LISTENING
             )
@@ -88,11 +86,8 @@ class StateManager:
 
             self.ai_enabled = True
 
-            self.state = (
-                AssistantState.SLEEP
-                if WAKE_WORD_ENABLED
-                else AssistantState.WAITING
-            )
+            # Attendre la connexion du microphone
+            self.state = AssistantState.SLEEP
 
             self.last_activity = time.monotonic()
 
@@ -102,6 +97,7 @@ class StateManager:
     def reset_activity(self):
 
         with self.lock:
+
             self.last_activity = time.monotonic()
 
     # Verifier les 10 secondes d'inactivite
@@ -126,6 +122,7 @@ class StateManager:
                 return True
 
             return False
+
     # Recuperer le statut global
     def get_status(self):
 
