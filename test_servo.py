@@ -18,7 +18,7 @@ try:
         sleep(3)
 
         print("Porte ouverte : 0 degre")
-        servo.angle = 90
+        servo.angle = 180
         sleep(3)
 
 except KeyboardInterrupt:
