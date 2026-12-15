@@ -13,12 +13,12 @@ servo = AngularServo(
 try:
     while True:
 
-        print("Porte fermee : 90 degres")
+        print("Porte fermee : 0 degre")
         servo.angle = 0
         sleep(3)
 
-        print("Porte ouverte : 0 degre")
-        servo.angle = 180
+        print("Porte ouverte : 120 degres")
+        servo.angle = 120
         sleep(3)
 
 except KeyboardInterrupt:
