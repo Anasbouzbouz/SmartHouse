@@ -11,25 +11,18 @@ servo = AngularServo(
 )
 
 try:
-    print("Position : 0 degres")
-    servo.angle = 0
-    sleep(3)
+    while True:
 
-    print("Position : 90 degres")
-    servo.angle = 90
-    sleep(3)
+        print("Porte fermee : 90 degres")
+        servo.angle = 90
+        sleep(3)
 
-    print("Position : 180 degres")
-    servo.angle = 180
-    sleep(3)
+        print("Porte ouverte : 0 degre")
+        servo.angle = 0
+        sleep(3)
 
-    print("Retour : 90 degres")
-    servo.angle = 90
-    sleep(3)
-
-    print("Retour : 0 degres")
-    servo.angle = 0
-    sleep(3)
+except KeyboardInterrupt:
+    print("Test termine.")
 
 finally:
     servo.detach()
