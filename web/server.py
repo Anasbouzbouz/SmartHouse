@@ -3,7 +3,7 @@ from flask import Flask, render_template, request, jsonify
 from flask_sock import Sock
 
 from pathlib import Path
-from threading import Lock, Event
+from threading import Lock, Event, Thread
 from config import (
     ASSISTANT_NAME,
     AUDIO_COOLDOWN,
@@ -81,6 +81,9 @@ mic_ready = False
 # SECURITE
 # ==========================================
 
+shutdown_alerts = Event()
+
+
 def on_intrusion():
 
     intrusion_pending.set()
@@ -104,6 +107,9 @@ command_manager = CommandManager(
 # ==========================================
 
 def cleanup():
+
+    shutdown_alerts.set()
+    intrusion_pending.set()
 
     if display is not None:
         display.close()
@@ -174,6 +180,45 @@ def speak_response(ws, processor, response):
         ):
 
             send_state(ws, "waiting")
+
+
+def announce_intrusions():
+    global audio_epoch
+    while True:
+        intrusion_pending.wait()
+        with interaction_lock:
+            if shutdown_alerts.is_set():
+                return
+            if not intrusion_pending.is_set():
+                continue
+            intrusion_pending.clear()
+            try:
+                status = security.get_status()
+                if not (status["enabled"] and status["intrusion"]):
+                    continue
+                previous = state_manager.get_state()
+                manual_busy.set()
+                audio_epoch += 1
+                try:
+                    # La securite reste autonome meme si la reconnaissance est arretee.
+                    state_manager.set_state(AssistantState.TALKING)
+                    print("[ALUMO] Lecture intrusion.mp3", flush=True)
+                    if speaker.speak("intrusion"):
+                        print("[ALUMO] Lecture terminee", flush=True)
+                        time.sleep(AUDIO_COOLDOWN)
+                    else:
+                        print("[ALUMO] Echec lecture intrusion.mp3", flush=True)
+                finally:
+                    audio_epoch += 1
+                    manual_busy.clear()
+                    target = (AssistantState.SLEEP if not mic_ready or previous == "sleep"
+                              else AssistantState.WAITING)
+                    state_manager.set_state(target)
+            except Exception as error:
+                print("[ALUMO] Erreur annonce intrusion:", error, flush=True)
+
+
+Thread(target=announce_intrusions, name="alumo-intrusion", daemon=True).start()
 
 
 def manual_response(command):
@@ -435,23 +480,6 @@ def receive_audio(ws):
                 processor.reset()
                 continue
 
-            # Alerte de securite
-            if intrusion_pending.is_set():
-
-                intrusion_pending.clear()
-
-                if security.get_status()["intrusion"]:
-
-                    with interaction_lock:
-
-                        speak_response(
-                            ws,
-                            processor,
-                            "intrusion"
-                        )
-
-                    continue
-
             # Verifier le bloc audio
             if len(message) != 4096 * 4:
                 continue
@@ -630,3 +658,4 @@ if __name__ == "__main__":
         debug=False,
         threaded=True
     )
+
