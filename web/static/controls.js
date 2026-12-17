@@ -12,7 +12,8 @@ const devices = {
     ac: false,
     security: false,
     security_available: false,
-    intrusion: false
+    intrusion: false,
+    alarm_silenced: false
 };
 
 const deviceLabels = {
@@ -82,7 +83,7 @@ function renderDevices() {
         }
 
         button.disabled = pendingDevices.has(name);
-        if (name === "security" && devices.intrusion) {
+        if (name === "security" && devices.intrusion && !devices.alarm_silenced) {
             label.textContent = "Présence détectée";
             return;
         }
@@ -360,87 +361,96 @@ setInterval(async () => {
 }, 300);
 // ==========================================
 // ALERTE VISUELLE DE SECURITE
-// ==========================================
-
 const securityAlert = document.createElement("section");
-
 securityAlert.id = "security-alert";
-
 securityAlert.setAttribute("role", "alert");
-
 securityAlert.style.cssText = `
-    display: none;
-    background: #450a0a;
-    border: 2px solid #ef4444;
-    border-radius: 16px;
-    padding: 20px;
-    margin: 15px 0;
-    color: #fecaca;
+    display: none; background: #450a0a; border: 2px solid #ef4444;
+    border-radius: 16px; padding: 20px; margin: 15px 0; color: #fecaca;
 `;
 
 securityAlert.innerHTML = `
-    <h2 style="color: #f87171;">
-        🚨 ALERTE DE SÉCURITÉ
-    </h2>
-
-    <p>Présence détectée dans la zone protégée.</p>
-
+    <h2 style="color: #f87171;">🚨 ALERTE DE SÉCURITÉ</h2>
+    <p id="alert-presence">Présence détectée dans la zone protégée.</p>
     <p id="alert-distance"></p>
-
-    <p style="color: #f87171;">
-        ● Alarme sonore active
-    </p>
-
-    <p>Désactivez la sécurité pour arrêter l'alarme.</p>
+    <p id="alert-buzzer" style="font-weight: 600;"></p>
+    <button id="silence-buzzer" type="button" style="width:100%;padding:12px;margin:10px 0;border:1px solid #fca5a5;border-radius:10px;color:white;background:#991b1b;font-weight:600;">
+        Ignorer l’alerte
+    </button>
+    <p>Ignorer l’alerte coupe le buzzer. La sécurité reste activée.</p>
+    <p id="alert-action-error" style="color:#fecaca;" aria-live="polite"></p>
 `;
-
 document.querySelector(".header").after(securityAlert);
 
+const silenceButton = document.getElementById("silence-buzzer");
+const alertError = document.getElementById("alert-action-error");
 let securityPolling = false;
+let silencingBuzzer = false;
+let securityRevision = 0;
+
+function renderSecurityAlert(status) {
+    if (!status.enabled || !status.intrusion || status.alarm_silenced) {
+        securityAlert.style.display = "none";
+        return;
+    }
+    securityAlert.style.display = "block";
+    document.getElementById("alert-presence").textContent =
+        status.presence === false ? "Intrusion détectée précédemment. Zone actuellement libre."
+        : status.presence === null ? "Intrusion détectée. Distance indisponible."
+        : "Présence détectée dans la zone protégée.";
+    document.getElementById("alert-distance").textContent =
+        Number.isFinite(status.distance) ? "Distance actuelle : " + status.distance.toFixed(1) + " cm"
+        : "Distance indisponible";
+    const indicator = document.getElementById("alert-buzzer");
+    indicator.textContent = status.buzzer_active
+        ? "● Alarme sonore active" : "● Buzzer coupé — sécurité active";
+    indicator.style.color = status.buzzer_active ? "#f87171" : "#86efac";
+    silenceButton.disabled = silencingBuzzer || !status.buzzer_active;
+    silenceButton.textContent = silencingBuzzer ? "Arrêt en cours..." : "Ignorer l’alerte";
+}
 
 async function refreshSecurityAlert() {
-
-    if (securityPolling) return;
-
+    if (securityPolling || silencingBuzzer) return;
     securityPolling = true;
-
+    const revision = securityRevision;
     try {
-
-        const response = await fetch(
-            "/api/security",
-            { cache: "no-store" }
-        );
-
+        const response = await fetch("/api/security", {cache: "no-store"});
         if (!response.ok) return;
-
         const status = await response.json();
-
-        if (status.enabled && status.intrusion) {
-
-            securityAlert.style.display = "block";
-
-            document.getElementById(
-                "alert-distance"
-            ).textContent = Number.isFinite(status.distance)
-                ? "Distance actuelle : " +
-                  status.distance.toFixed(1) + " cm"
-                : "Distance indisponible";
-
-        } else {
-
-            securityAlert.style.display = "none";
-        }
-
+        if (revision === securityRevision && !silencingBuzzer) renderSecurityAlert(status);
     } catch (error) {
-
         console.error("Erreur surveillance :", error);
-
     } finally {
-
         securityPolling = false;
     }
 }
 
-refreshSecurityAlert();
+silenceButton.addEventListener("click", async () => {
+    if (silencingBuzzer) return;
+    silencingBuzzer = true;
+    securityRevision++;
+    silenceButton.disabled = true;
+    silenceButton.textContent = "Arrêt en cours...";
+    alertError.textContent = "";
+    try {
+        const response = await fetch("/api/security/silence", {method: "POST"});
+        const status = await response.json();
+        if (!response.ok) throw new Error(status.error || "Erreur serveur");
+        silencingBuzzer = false;
+        renderSecurityAlert(status);
+        applyDevices({security: status.enabled, intrusion: status.intrusion,
+            alarm_silenced: status.alarm_silenced, buzzer: status.buzzer_active});
+        loadDevices().catch(console.error);
+    } catch (error) {
+        alertError.textContent = error.message;
+        silenceButton.disabled = false;
+        silenceButton.textContent = "Ignorer l’alerte";
+    } finally {
+        silencingBuzzer = false;
+        refreshSecurityAlert();
+    }
+});
 
+refreshSecurityAlert();
 setInterval(refreshSecurityAlert, 500);
+

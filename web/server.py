@@ -165,7 +165,8 @@ def device_status():
         "buzzer": status["buzzer"],
         "security": security_status["enabled"],
         "security_available": security_status["available"],
-        "intrusion": security_status["intrusion"]
+        "intrusion": security_status["intrusion"],
+        "alarm_silenced": security_status["alarm_silenced"]
     }
 
 
@@ -223,7 +224,7 @@ def announce_intrusions():
             intrusion_pending.clear()
             try:
                 status = security.get_status()
-                if not (status["enabled"] and status["intrusion"]):
+                if not (status["enabled"] and status["intrusion"]) or status["alarm_silenced"]:
                     continue
                 previous = state_manager.get_state()
                 manual_busy.set()
@@ -347,6 +348,15 @@ def get_sensors():
 def get_security():
 
     return jsonify(security.get_status())
+
+
+@app.route("/api/security/silence", methods=["POST"])
+def silence_security_alarm():
+    try:
+        return jsonify(security.silence_alarm())
+    except Exception as error:
+        print("Erreur arrêt buzzer:", error)
+        return jsonify(error="Impossible de couper le buzzer"), 500
 
 
 # ==========================================
@@ -725,6 +735,7 @@ if __name__ == "__main__":
         debug=False,
         threaded=True
     )
+
 
 
 
