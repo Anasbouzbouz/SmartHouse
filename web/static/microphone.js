@@ -108,15 +108,16 @@ async function startMicrophone() {
             audioPaused = false;
             socket.send(JSON.stringify({
                 type: "config",
-                sample_rate: audioContext.sampleRate
+                sample_rate: audioContext.sampleRate,
+                resume_ack: true
             }));
 
             statusText.textContent =
                 "Microphone connecté au Raspberry Pi";
 
             updateFace(
-                "waiting",
-                "En attente de commande"
+                "sleep",
+                "Dites ALUMO pour me réveiller"
             );
         };
 
@@ -140,6 +141,7 @@ async function startMicrophone() {
             if (result.type === "state") {
 
                 audioPaused = (
+                        result.state === "awake" ||
                         result.state === "talking" ||
                         result.state === "thinking" ||
                         result.state === "disabled"
@@ -147,7 +149,7 @@ async function startMicrophone() {
                 if (result.state === "sleep") {
                     updateFace(
                         "sleep",
-                        "Alumo est en veille..."
+                        result.message || "Dites ALUMO pour me réveiller"
                     );
 
                 } else if (result.state === "awake") {
@@ -195,6 +197,10 @@ async function startMicrophone() {
                     );
                 }
 
+                // Les anciens blocs audio arrivent avant cet accusé de réception.
+                if (result.resume_audio && socket.readyState === WebSocket.OPEN) {
+                    socket.send(JSON.stringify({type: "resume_audio"}));
+                }
                 return;
             }
 
@@ -514,3 +520,4 @@ window.addEventListener("load", async () => {
             "Erreur de connexion au serveur";
     }
 });
+

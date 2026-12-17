@@ -1,0 +1,14 @@
+{
+  "sr": 16000,
+  "samples": 24000,
+  "frame": 400,
+  "step": 160,
+  "fft": 512,
+  "threshold": 0.8700000000000001,
+  "hop": 1600,
+  "repeats": 3,
+  "labels": [
+    "negative",
+    "alumo"
+  ]
+}

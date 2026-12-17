@@ -7,7 +7,8 @@ from threading import Lock, Event, Thread
 from config import (
     ASSISTANT_NAME,
     AUDIO_COOLDOWN,
-    LCD_ENABLED
+    LCD_ENABLED,
+    WAKE_WORD_ENABLED
 )
 import os
 import atexit
@@ -25,6 +26,7 @@ from hardware.sensors import SensorManager
 
 from audio.speaker import Speaker
 from audio.stream_processor import StreamProcessor
+from ai.wakeword_predictor import WakeWordPredictor, WakeWordStream
 
 
 # ==========================================
@@ -64,6 +66,8 @@ def predict_command_audio(audio):
     return predictor.predict(audio)
 
 
+wake_enabled = WAKE_WORD_ENABLED and os.environ.get("ALUMO_WAKE_WORD", "1") != "0"
+wake_model = WakeWordPredictor() if wake_enabled else None
 state_manager = StateManager()
 
 actuators = ActuatorManager()
@@ -165,19 +169,20 @@ def device_status():
     }
 
 
-def send_state(ws, state):
-
-    ws.send(json.dumps({
-        "type": "state",
-        "state": state
-    }))
+def send_state(ws, state, message=None, resume_audio=False):
+    data = {"type": "state", "state": state}
+    if message is not None:
+        data["message"] = message
+    if resume_audio:
+        data["resume_audio"] = True
+    ws.send(json.dumps(data))
 
 
 # ==========================================
 # REPONSE VOCALE
 # ==========================================
 
-def speak_response(ws, processor, response):
+def speak_response(ws, processor, response, resume_audio=False):
 
     try:
 
@@ -203,7 +208,7 @@ def speak_response(ws, processor, response):
             AssistantState.WAITING
         ):
 
-            send_state(ws, "waiting")
+            send_state(ws, "waiting", resume_audio=resume_audio)
 
 
 def announce_intrusions():
@@ -446,6 +451,9 @@ def receive_audio(ws):
     print("Microphone connecte")
 
     processor = None
+    wake_stream = None
+    resume_ack_supported = False
+    awaiting_resume = False
 
     try:
 
@@ -460,6 +468,12 @@ def receive_audio(ws):
             if isinstance(message, str):
 
                 config = json.loads(message)
+
+                if config.get("type") == "resume_audio":
+                    awaiting_resume = False
+                    if processor is not None:
+                        processor.reset()
+                    continue
 
                 if config.get("type") == "config":
 
@@ -476,9 +490,15 @@ def receive_audio(ws):
 
                     print("Sample rate:", sample_rate)
                     mic_ready = True
+                    resume_ack_supported = config.get("resume_ack") is True
+                    awaiting_resume = False
+                    wake_stream = (WakeWordStream(wake_model, sample_rate)
+                                   if wake_model is not None else None)
 
                     if not manual_busy.is_set():
-                        state_manager.set_state(AssistantState.WAITING)
+                        target = AssistantState.SLEEP if wake_stream is not None else AssistantState.WAITING
+                        if state_manager.set_state(target):
+                            send_state(ws, target.value, "Calibrage du microphone (3 s)..." if wake_stream else None)
                     state_manager.reset_activity()
 
                 continue
@@ -486,22 +506,20 @@ def receive_audio(ws):
             if not isinstance(message, bytes):
                 continue
 
-            if processor is None:
+            if processor is None or awaiting_resume:
                 continue
 
             if seen_epoch != audio_epoch:
                 processor.reset()
+                if wake_stream is not None:
+                    wake_stream.reset()
                 seen_epoch = audio_epoch
                 continue
 
-            if manual_busy.is_set():
+            if manual_busy.is_set() or not state_manager.can_listen():
                 processor.reset()
-                continue
-
-            # Ignorer l'audio si l'IA est indisponible
-            if not state_manager.can_listen():
-
-                processor.reset()
+                if wake_stream is not None:
+                    wake_stream.reset()
                 continue
 
             # Verifier le bloc audio
@@ -516,17 +534,37 @@ def receive_audio(ws):
             if not np.isfinite(audio).all():
                 continue
 
-            # Detection de parole
+            # Retour en veille avant une nouvelle capture si 10 s se sont écoulées.
+            if not processor.recording and state_manager.check_inactivity():
+                processor.reset()
+                if wake_stream is not None:
+                    wake_stream.reset()
+                send_state(ws, "sleep")
+
+            # En veille, seul le petit modèle LiteRT reçoit l'audio du téléphone.
+            if wake_stream is not None and state_manager.get_state() == "sleep":
+                with interaction_lock:
+                    if (seen_epoch != audio_epoch or not state_manager.can_listen()
+                            or state_manager.get_state() != "sleep"):
+                        wake_stream.reset()
+                        continue
+                    was_calibrating = wake_stream.calibrating
+                    confidence = wake_stream.process(audio)
+                    if was_calibrating and not wake_stream.calibrating:
+                        send_state(ws, "sleep", "Dites ALUMO pour me réveiller")
+                    if confidence is not None and state_manager.set_state(AssistantState.AWAKE):
+                        print(f"Wake Word ALUMO détecté : {confidence:.2%}", flush=True)
+                        send_state(ws, "awake")
+                        processor.reset()
+                        wake_stream.reset()
+                        time.sleep(0.3)
+                        awaiting_resume = resume_ack_supported
+                        speak_response(ws, processor, "wake_up", resume_audio=resume_ack_supported)
+                continue
+
+            # Détection de parole pour le modèle de commandes.
             was_recording = processor.recording
-
             command_audio = processor.process(audio)
-
-            # Veille automatique
-            if not processor.recording and command_audio is None:
-
-                if state_manager.check_inactivity():
-
-                    send_state(ws, "sleep")
 
             # Debut de parole
             if not was_recording and processor.recording:
@@ -557,7 +595,8 @@ def receive_audio(ws):
 
             with interaction_lock:
 
-                if seen_epoch != audio_epoch or not state_manager.can_listen():
+                if (seen_epoch != audio_epoch or not state_manager.can_listen()
+                        or (wake_stream is not None and state_manager.get_state() == "sleep")):
 
                     processor.reset()
                     continue
@@ -644,10 +683,12 @@ def receive_audio(ws):
                 }))
 
                 # Confirmation vocale
+                awaiting_resume = resume_ack_supported
                 speak_response(
                     ws,
                     processor,
-                    response
+                    response,
+                    resume_audio=resume_ack_supported
                 )
 
     except Exception as error:
@@ -684,5 +725,6 @@ if __name__ == "__main__":
         debug=False,
         threaded=True
     )
+
 
 

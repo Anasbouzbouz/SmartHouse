@@ -43,7 +43,7 @@ async function manualRequest(url, options) {
         manualSpeaking = false;
         try {
             const status = await fetch("/status", {cache: "no-store"}).then(r => r.json());
-            if (aiEnabled) updateFace(status.state, status.state === "sleep" ? "Alumo est en veille..." : "En attente de commande");
+            if (aiEnabled) updateFace(status.state, status.state === "sleep" ? "Dites ALUMO pour me réveiller" : "En attente de commande");
         } catch (error) { console.error(error); }
     }
 }
@@ -271,7 +271,7 @@ const observer = new MutationObserver(() => {
 
     if (status.includes("connecté au Raspberry Pi")) {
 
-        updateFace("waiting", "Je vous écoute...");
+        updateFace("sleep", "Dites ALUMO pour me réveiller");
 
     } else if (
         status.includes("arrêté") ||
@@ -353,7 +353,7 @@ setInterval(async () => {
         const wasBusy = remoteManualSpeaking;
         remoteManualSpeaking = !!data.manual_busy;
         if (!manualSpeaking && aiEnabled && (remoteManualSpeaking || wasBusy)) {
-            updateFace(data.state, remoteManualSpeaking ? "Alumo vous répond..." : "En attente de commande");
+            updateFace(data.state, remoteManualSpeaking ? "Alumo vous répond..." : (data.state === "sleep" ? "Dites ALUMO pour me réveiller" : "En attente de commande"));
         }
     } catch (error) { console.error(error); }
     finally { statusPolling = false; }
