@@ -4,7 +4,7 @@
   "frame": 400,
   "step": 160,
   "fft": 512,
-  "threshold": 0.750000000000001,
+  "threshold": 0.700000000000001,
   "hop": 1600,
   "repeats": 3,
   "labels": [
