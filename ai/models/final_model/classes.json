@@ -1,0 +1,12 @@
+[
+    "active_la_securite",
+    "allume_la_clim",
+    "allume_la_lumiere",
+    "desactive_la_securite",
+    "eteins_la_clim",
+    "eteins_la_lumiere",
+    "ferme_la_porte",
+    "humidite",
+    "ouvre_la_porte",
+    "temperature"
+]
