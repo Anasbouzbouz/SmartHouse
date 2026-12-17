@@ -9,6 +9,7 @@ from config import (
     AUDIO_COOLDOWN,
     LCD_ENABLED
 )
+import os
 import atexit
 import json
 import numpy as np
@@ -24,9 +25,6 @@ from hardware.sensors import SensorManager
 
 from audio.speaker import Speaker
 from audio.stream_processor import StreamProcessor
-from audio.preprocessing import extract_mfcc
-
-from ai.predictor import VoicePredictor
 
 
 # ==========================================
@@ -39,7 +37,33 @@ sock = Sock(app)
 BASE_DIR = Path(__file__).resolve().parent
 CERT_DIR = BASE_DIR / "certs"
 
-predictor = VoicePredictor()
+# Choix du modèle de commandes. L'ancien CNN reste disponible pour les tests.
+MODEL_BACKEND = os.environ.get("ALUMO_MODEL", "wav2vec2").strip().lower()
+
+if MODEL_BACKEND == "wav2vec2":
+    import torch
+    from ai.wav2vec_predictor import Wav2VecPredictor
+
+    # Limiter le nombre de threads CPU pour préserver les autres services.
+    torch.set_num_threads(2)
+    predictor = Wav2VecPredictor()
+elif MODEL_BACKEND == "cnn":
+    from audio.preprocessing import extract_mfcc
+    from ai.predictor import VoicePredictor
+
+    predictor = VoicePredictor()
+else:
+    raise ValueError("ALUMO_MODEL doit être wav2vec2 ou cnn")
+
+print("ALUMO command model:", MODEL_BACKEND, flush=True)
+
+
+def predict_command_audio(audio):
+    if MODEL_BACKEND == "cnn":
+        audio = extract_mfcc(audio)
+    return predictor.predict(audio)
+
+
 state_manager = StateManager()
 
 actuators = ActuatorManager()
@@ -547,13 +571,15 @@ def receive_audio(ws):
 
                 start = time.perf_counter()
 
-                mfcc = extract_mfcc(command_audio)
-
                 with prediction_lock:
 
-                    command, confidence = predictor.predict(
-                        mfcc
-                    )
+                    try:
+                        command, confidence = predict_command_audio(
+                            command_audio
+                        )
+                    except ValueError as error:
+                        print("Audio rejeté:", error)
+                        command, confidence = None, 0.0
 
                 latency = (
                     time.perf_counter() - start
@@ -658,4 +684,5 @@ if __name__ == "__main__":
         debug=False,
         threaded=True
     )
+
 
