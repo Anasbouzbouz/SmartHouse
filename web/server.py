@@ -39,30 +39,18 @@ sock = Sock(app)
 BASE_DIR = Path(__file__).resolve().parent
 CERT_DIR = BASE_DIR / "certs"
 
-# Choix du modèle de commandes. L'ancien CNN reste disponible pour les tests.
-MODEL_BACKEND = os.environ.get("ALUMO_MODEL", "wav2vec2").strip().lower()
+# Wav2Vec2 pour les commandes. Le réveil DS-CNN + Ridge reste indépendant.
+import torch
+from ai.wav2vec_predictor import Wav2VecPredictor
 
-if MODEL_BACKEND == "wav2vec2":
-    import torch
-    from ai.wav2vec_predictor import Wav2VecPredictor
-
-    # Limiter le nombre de threads CPU pour préserver les autres services.
-    torch.set_num_threads(2)
-    predictor = Wav2VecPredictor()
-elif MODEL_BACKEND == "cnn":
-    from audio.preprocessing import extract_mfcc
-    from ai.predictor import VoicePredictor
-
-    predictor = VoicePredictor()
-else:
-    raise ValueError("ALUMO_MODEL doit être wav2vec2 ou cnn")
-
-print("ALUMO command model:", MODEL_BACKEND, flush=True)
+if os.environ.get("ALUMO_MODEL", "wav2vec2").strip().lower() != "wav2vec2":
+    raise ValueError("Utiliser ALUMO_MODEL=wav2vec2")
+torch.set_num_threads(2)
+predictor = Wav2VecPredictor()
+print("ALUMO command model: wav2vec2", flush=True)
 
 
 def predict_command_audio(audio):
-    if MODEL_BACKEND == "cnn":
-        audio = extract_mfcc(audio)
     return predictor.predict(audio)
 
 

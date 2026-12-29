@@ -17,7 +17,7 @@ class Speaker:
         self.audio_dir = base_dir / "responses"
 
         self.voice_model = (
-            base_dir / "voices" / "fr_FR-tom-medium.onnx"
+            base_dir / "voices" / "fr_FR-siwis-medium.onnx"
         )
 
         self.lock = Lock()
@@ -61,24 +61,17 @@ class Speaker:
                 "sensor_unavailable"
             )
 
-        value = f"{value:.1f}".replace(".", ",")
+        whole, decimal = f"{abs(value):.1f}".split(".")
+        number = ("moins " if value < 0 else "") + whole
+        if decimal != "0":
+            number += " virgule " + decimal
 
         if measurement == "temperature":
-
-            text = (
-                f"La température ambiante est de "
-                f"{value} degrés Celsius."
-            )
-
+            unit = "degré" if (whole, decimal) == ("1", "0") else "degrés"
+            text = f"La température est de {number} {unit} Celsius."
         elif measurement == "humidity":
-
-            text = (
-                f"Le taux d'humidité est de "
-                f"{value} pour cent."
-            )
-
+            text = f"Le taux d'humidité est de {number} pour cent."
         else:
-
             return False
 
         if not self.voice_model.is_file():
@@ -100,7 +93,7 @@ class Speaker:
                     "--output_file",
                     str(original)
                 ],
-                input=text,
+                input=text + "\n",
                 text=True,
                 encoding="utf-8",
                 check=True,
@@ -112,9 +105,8 @@ class Speaker:
                     "sox",
                     str(original),
                     str(modified),
-                    "gain", "-3",
-                    "pitch", "-100",
-                    "tempo", "0.95"
+                    "gain", "-6",
+                    "norm", "-3"
                 ],
                 check=True,
                 timeout=15

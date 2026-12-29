@@ -8,3 +8,10 @@ web/certs/
 audio/recordings/
 /training/results/
 alumo_profils/
+
+# Ressources locales ALUMO
+/audio/voices/
+/audio/test/
+/database/*.db*
+/database/*.sqlite*
+/benchmarks/results/
