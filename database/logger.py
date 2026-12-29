@@ -76,6 +76,15 @@ class Journal:
         except (Full, ValueError, TypeError, OverflowError):
             self.dropped += 1
 
+    def socket_closed(self, exc):
+        code = getattr(exc, "reason", None)
+        if code in (1000, 1001, 1005):
+            result = "Sans code (1005)" if code == 1005 else str(int(code))
+            self.add("events", "Fermeture WebSocket", result=result)
+        else:
+            action = f"Flux audio ({int(code)})" if isinstance(code, int) else "Flux audio"
+            self.error(action, exc)
+
     def error(self, action, exc):
         self.add("errors", action, result=type(exc).__name__)
 
@@ -186,10 +195,11 @@ def register(app, journal):
         except sqlite3.Error:
             abort(503)
         if request.path.endswith(".csv"):
+            excel = request.args.get("excel") == "1"
             def export():
                 buf = io.StringIO()
                 writer = csv.writer(buf,delimiter=";")
-                yield "\ufeff"
+                yield "\ufeffsep=;\r\n" if excel else "\ufeff"
                 writer.writerow(FIELDS)
                 yield buf.getvalue()
                 for row in journal.rows(kind,day):

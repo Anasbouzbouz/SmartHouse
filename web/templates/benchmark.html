@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Performances · ALUMO</title>
+<style>
+*{box-sizing:border-box}body{background:#0b1120;color:#f1f5f9;font:16px/1.45 system-ui,sans-serif;margin:0}
+main{max-width:840px;padding:24px 16px;margin:auto}nav,header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+a{color:#93c5fd;text-decoration:none}nav a:last-child{background:#1b3458;border-radius:9px;padding:10px 14px}
+h1{font-size:clamp(26px,5vw,34px);margin:22px 0 2px}h2{font-size:19px;margin:24px 0 4px}
+p,small,dt{color:#abbaD1;font-size:14px;margin:4px 0 12px}#live{color:#5eead4}
+section{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+article,dl{background:#141f34;border:1px solid #25344b;border-radius:14px;padding:14px;min-width:0}
+article b{font-size:25px;display:block;margin-bottom:12px;font-variant-numeric:tabular-nums}
+svg{display:block;width:100%;height:70px;background:linear-gradient(transparent 49%,#2a3951 50%,transparent 52%)}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{padding:11px 4px;text-align:right;border-bottom:1px solid #263552}th{color:#a7c8f5}td:first-child,th:first-child{text-align:left}
+dl{display:grid;grid-template-columns:1fr auto;gap:10px}dd,dt{margin:0}dd{text-align:right;font-size:14px}
+@media(max-width:580px){section{grid-template-columns:1fr 1fr}article:last-child{grid-column:span 2}table{font-size:13px}article b{font-size:22px}}
+</style>
+<main>
+<nav style="flex-wrap:wrap;gap:10px"><a href="/">‹ ALUMO</a><a href="/history">Historique</a><a href="/benchmark.csv?excel=1">Exporter CSV </a></nav>
+<h1>Performances</h1>
+<header><span id="live" role="status">Connexion au Raspberry Pi…</span><small id="state"></small></header>
+<section>
+<article><small>CPU global</small><b id="cpu">—</b><svg id="c" aria-label="CPU global"></svg></article>
+<article><small>RAM utilisée</small><b id="ram">—</b><svg id="r" aria-label="Mémoire utilisée"></svg></article>
+<article><small>Température CPU</small><b id="temp">—</b><svg id="t" aria-label="Température CPU"></svg></article>
+</section>
+<p>60 derniers relevés, environ 2 minutes. Échelles de 0 à 100 %, de 0 à la RAM totale et de 0 à 100 °C.</p>
+<h2>Veille et activité</h2>
+<p id="mode-info"></p>
+<table><thead><tr><th>Moyenne</th><th>Veille</th><th>Éveillé</th><th>Écart</th></tr></thead>
+<tbody id="modes"></tbody></table>
+<p>Écart = éveillé − veille. CPU en points de pourcentage, RAM en Mio. Le serveur compte 100 % par cœur. Ces mesures ne donnent pas la puissance électrique.</p>
+<details><summary>Comment lire le tableau ?</summary>
+<p>Veille avec détection du mot ALUMO. Le mode éveillé inclut attente, écoute, calcul et réponse. Sur les 300 derniers relevés, seules les paires successives avec micro prêt, même mode et même état de sécurité que le dernier relevé sont retenues. Une transition brève entre deux relevés peut passer inaperçue.</p></details>
+<h2>Temps de traitement</h2>
+<p>Durées en millisecondes sur les 500 dernières étapes. Le P95 indique la durée que 95 % des observations ne dépassent pas.</p>
+<table><thead><tr><th>Étape</th><th>Essais</th><th>Moy.</th><th>P95</th></tr></thead><tbody id="steps"></tbody></table>
+<p>Le réveil mesure le calcul après segmentation. Le total vocal inclut la lecture et le délai de reprise du micro. Les étapes ont des nombres d’essais différents.</p>
+<h2>Raspberry Pi</h2>
+<dl>
+<dt>CPU du serveur (100 % par cœur)</dt><dd id="proc">—</dd>
+<dt>RAM du serveur (RSS)</dt><dd id="rss">—</dd>
+<dt>RAM totale</dt><dd id="totalram">—</dd>
+<dt>Initialisation du serveur</dt><dd id="boot">—</dd>
+<dt>Dossier du réveil</dt><dd id="wake">—</dd>
+<dt>Dossier des commandes</dt><dd id="command">—</dd>
+<dt>État brut · get_throttled</dt><dd id="flags">—</dd>
+</dl>
+<p>Export de la session en mémoire, limité à 300 relevés système et 500 étapes. Exportez avant l’arrêt du serveur. Les mesures IA du journal SQLite restent accessibles dans l’historique.</p>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const put=(id,v)=>el(id).textContent=v;
+const fmt=(v,u='',n=1)=>Number.isFinite(v)?v.toFixed(n).replace('.',',')+u:'—';
+function line(id,rows,key,max,color){
+ const svg=el(id);svg.replaceChildren();svg.setAttribute('viewBox','0 0 300 70');svg.setAttribute('preserveAspectRatio','none');
+ let d='',pen='M';
+ rows.forEach((r,i)=>{
+  if(!Number.isFinite(r[key])||!max){pen='M';return}
+  d+=pen+(i+60-rows.length)*300/59+' '+(67-64*Math.min(1,r[key]/max))+' ';pen='L';
+ });
+ const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+ for(const [k,v] of Object.entries({d,stroke:color,'stroke-width':2.5,fill:'none','vector-effect':'non-scaling-stroke'}))path.setAttribute(k,v);
+ svg.append(path);
+}
+async function poll(){
+ const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),6000);
+ try{
+  const res=await fetch('/api/benchmark',{cache:'no-store',signal:ctl.signal});
+  if(!res.ok)throw Error();
+  const j=await res.json(),rows=j.samples,x=rows[rows.length-1]||{};
+  put('live',x.utc?'Dernier relevé · '+new Date(x.utc).toLocaleTimeString('fr-FR'):'Premier relevé en attente');
+  put('state',x.state?x.state+' · Sécurité '+(x.security?'active':'inactive'):'');
+  put('cpu',fmt(x.cpu_pct,' %'));put('ram',fmt(x.ram_used_mib,' Mio',0));put('temp',fmt(x.cpu_c,' °C'));
+  put('proc',fmt(x.process_cpu_pct,' %'));put('rss',fmt(x.rss_mib,' Mio'));put('totalram',fmt(x.ram_total_mib,' Mio',0));
+  put('flags',x.throttled_hex||'—');put('boot',fmt(j.startup,' s',2));
+  put('wake',fmt(j.models.wakeword,' Mio',3));put('command',fmt(j.models.final_model,' Mio'));
+  line('c',rows,'cpu_pct',100,'#60a5fa');line('r',rows,'ram_used_mib',x.ram_total_mib,'#5eead4');line('t',rows,'cpu_c',100,'#fbbf24');
+  if(j.modes){
+   const {sleep:a,awake:b}=j.modes;
+   put('mode-info',(x.mic_ready?'Micro prêt':'Micro non prêt')+' · '+a.n+' relevés en veille et '+b.n+' en activité · Environ 2 s par relevé');
+   el('modes').replaceChildren();
+   for(const [label,k] of [['CPU global (%)','cpu_pct'],['CPU serveur (%)','process_cpu_pct'],['RAM totale utilisée','ram_used_mib'],['RAM serveur','rss_mib'],['CPU (°C)','cpu_c']]){
+    const tr=el('modes').insertRow();
+    const d=Number.isFinite(a[k])&&Number.isFinite(b[k])?b[k]-a[k]:null;
+    for(const v of [label,fmt(a[k]),fmt(b[k]),(d>=0.05?'+':'')+fmt(d)])tr.insertCell().textContent=v;
+   }
+  }
+  el('steps').replaceChildren();
+  for(const k of ['wake','command','execute','speech','total']){
+   const a=j.summary[k],tr=el('steps').insertRow();
+   for(const v of [a.label,a.n,fmt(a.avg,'',2),fmt(a.p95,'',2)])tr.insertCell().textContent=v;
+  }
+ }catch(e){put('live','Connexion interrompue · affichage figé')}
+ finally{clearTimeout(timeout);setTimeout(poll,2000)}
+}
+poll();
+</script>
+</html>

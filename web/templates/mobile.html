@@ -28,6 +28,7 @@
         <div style="text-align:right">
             <span class="connection">● Connecté</span>
             <a href="/history" target="_blank" rel="noopener" style="display:block;color:#93c5fd;margin-top:8px">Historique</a>
+            <a href="/benchmark" target="_blank" rel="noopener" style="display:block;color:#93c5fd;margin-top:8px">Performances</a>
         </div>
     </header>
 
@@ -126,6 +127,8 @@
 
     </section>
 
+    <p id="dht-info" role="status" hidden></p>
+
     <!-- Controle IA -->
 
     <section class="ai-card">
@@ -146,7 +149,7 @@
 
 <script src="{{ url_for('static', filename='microphone.js') }}?v=manual-toggle-2"></script>
 
-<script src="{{ url_for('static', filename='controls.js') }}"></script>
+<script src="{{ url_for('static', filename='controls.js') }}?v=dht-status-1"></script>
 
 </body>
 </html>

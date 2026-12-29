@@ -302,6 +302,13 @@ async function refreshDashboard() {
             fetch("/api/sensors", {cache: "no-store"}).then(async response => {
                 if (!response.ok) throw new Error("Capteurs indisponibles");
                 const data = await response.json();
+                const info = document.getElementById("dht-info");
+                if (info) {
+                    info.hidden = data.dht_ok !== false;
+                    info.textContent = data.dht_last_valid
+                        ? "Dernières valeurs connues du " + new Date(data.dht_last_valid).toLocaleString("fr-FR") + " · DHT22 indisponible"
+                        : "DHT22 indisponible";
+                }
                 document.getElementById("temperature").textContent =
                     Number.isFinite(data.temperature) ? data.temperature.toFixed(1) + " °C" : "-- °C";
                 document.getElementById("humidity").textContent =
@@ -309,6 +316,8 @@ async function refreshDashboard() {
             })
         ]);
         if (results[1].status === "rejected") {
+            const info = document.getElementById("dht-info");
+            if (info) info.hidden = true;
             document.getElementById("temperature").textContent = "-- °C";
             document.getElementById("humidity").textContent = "-- %";
         }

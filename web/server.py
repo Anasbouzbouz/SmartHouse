@@ -1,3 +1,6 @@
+import time
+BENCH_START = time.perf_counter()
+from benchmarks.monitor import Monitor, register as register_monitor
 
 from flask import Flask, render_template, request, jsonify
 from flask_sock import Sock
@@ -15,7 +18,6 @@ import os
 import atexit
 import json
 import numpy as np
-import time
 
 
 from control.state_manager import StateManager, AssistantState
@@ -83,6 +85,7 @@ def measured_detection(model):
         before = time.perf_counter()
         score = detect(segment)
         elapsed = (time.perf_counter() - before) * 1000
+        monitor.add("wake", elapsed, "vocal", "accepted" if score is not None else "rejected", score)
         journal.add("ai_metrics", "Détection ALUMO", "DS-CNN + Ridge" if model.profile is not None else "DS-CNN",
                     "Accepté" if score is not None else "Rejeté", confidence=score, ms=elapsed)
         return score
@@ -154,7 +157,13 @@ command_manager = CommandManager(
 # LIBERATION DES RESSOURCES
 # ==========================================
 
+monitor = Monitor(state_manager.get_state, lambda: security.get_status()["enabled"],
+                  lambda: mic_ready)
+register_monitor(app, monitor)
+
+
 def cleanup():
+    monitor.close()
 
     shutdown_alerts.set()
     journal.close()
@@ -168,6 +177,7 @@ def cleanup():
     actuators.close()
 
 atexit.register(cleanup)
+sensors.start_polling()
 journal.start(sensors)
 
 
@@ -219,7 +229,7 @@ def speak_response(ws, processor, response, resume_audio=False):
 
                 processor.reset()
 
-                if not speaker.speak(response):
+                if not monitor.call("speech", "vocal", speaker.speak, response):
                     journal.add("errors", "Lecture audio", "vocal", "Indisponible")
 
                 time.sleep(AUDIO_COOLDOWN)
@@ -256,7 +266,7 @@ def announce_intrusions():
                     # La securite reste autonome meme si la reconnaissance est arretee.
                     state_manager.set_state(AssistantState.TALKING)
                     print("[ALUMO] Lecture intrusion.mp3", flush=True)
-                    if speaker.speak("intrusion"):
+                    if monitor.call("speech", "intrusion", speaker.speak, "intrusion"):
                         print("[ALUMO] Lecture terminee", flush=True)
                         time.sleep(AUDIO_COOLDOWN)
                     else:
@@ -281,12 +291,12 @@ def manual_response(command):
         audio_epoch += 1
         previous = state_manager.get_state()
         try:
-            response = command_manager.execute(command)
+            response = monitor.call("execute", "manuel", command_manager.execute, command)
             record_command(command, "manuel", response)
             if command == "desactive_la_securite":
                 intrusion_pending.clear()
             state_manager.set_state(AssistantState.TALKING)
-            spoken = speaker.speak(response)
+            spoken = monitor.call("speech", "manuel", speaker.speak, response)
             if not spoken:
                 journal.add("errors", "Lecture audio", "manuel", "Indisponible")
             time.sleep(AUDIO_COOLDOWN)
@@ -649,6 +659,8 @@ def receive_audio(ws):
             # Détection de parole pour le modèle de commandes.
             was_recording = processor.recording
             command_audio = processor.process(audio)
+            if command_audio is not None:
+                capture_end = time.perf_counter()
 
             # Debut de parole
             if not was_recording and processor.recording:
@@ -708,6 +720,7 @@ def receive_audio(ws):
                 latency = (
                     time.perf_counter() - start
                 ) * 1000
+                monitor.add("command", latency, "vocal", command or "rejected", confidence)
                 journal.add("ai_metrics", "Commande", "Wav2Vec2 + MLP", command or "Rejetée",
                             confidence=confidence, ms=latency)
 
@@ -733,9 +746,7 @@ def receive_audio(ws):
 
                     try:
 
-                        response = command_manager.execute(
-                            command
-                        )
+                        response = monitor.call("execute", "vocal", command_manager.execute, command)
 
                         executed = (
                             response is not None
@@ -779,11 +790,16 @@ def receive_audio(ws):
                     response,
                     resume_audio=resume_ack_supported
                 )
+                monitor.add("total", (time.perf_counter()-capture_end)*1000,
+                            "vocal", command or "rejected")
 
     except Exception as error:
 
-        print("Connexion terminee:", error)
-        journal.error("Flux audio", error)
+        from simple_websocket import ConnectionClosed
+        if isinstance(error, ConnectionClosed):
+            journal.socket_closed(error)
+        else:
+            journal.error("Flux audio", error)
 
     finally:
 
@@ -806,6 +822,7 @@ def receive_audio(ws):
 
 if __name__ == "__main__":
 
+    monitor.start(BENCH_START)
     app.run(
         host="0.0.0.0",
         port=8443,
