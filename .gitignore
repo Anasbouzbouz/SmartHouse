@@ -6,3 +6,5 @@ __pycache__/
 logs/
 web/certs/
 audio/recordings/
+/training/results/
+alumo_profils/
