@@ -1,6 +1,7 @@
 
 from flask import Flask, render_template, request, jsonify
 from flask_sock import Sock
+from database.logger import Journal, register
 
 from pathlib import Path
 from threading import Lock, Event, Thread
@@ -61,6 +62,35 @@ state_manager = StateManager()
 actuators = ActuatorManager()
 sensors = SensorManager()
 speaker = Speaker()
+journal = Journal()
+atexit.register(journal.close)
+register(app, journal)
+sensors.report_error = journal.error
+
+def record_command(command, source, response):
+    if isinstance(response, dict):
+        value = response.get("value")
+        result = "Indisponible" if value is None else str(value) + (" °C" if response.get("type") == "temperature" else " %")
+    else:
+        result = response or "Échec"
+    journal.add("commands", command or "Non reconnue", source, result)
+    if command in ("active_la_securite", "desactive_la_securite"):
+        journal.add("security_events", command, source, result)
+
+def measured_detection(model):
+    detect = model.detect
+    def traced(segment):
+        before = time.perf_counter()
+        score = detect(segment)
+        elapsed = (time.perf_counter() - before) * 1000
+        journal.add("ai_metrics", "Détection ALUMO", "DS-CNN + Ridge" if model.profile is not None else "DS-CNN",
+                    "Accepté" if score is not None else "Rejeté", confidence=score, ms=elapsed)
+        return score
+    return traced
+
+if wake_model is not None:
+    wake_model.detect = measured_detection(wake_model)
+
 
 # Initialisation du LCD
 display = None
@@ -80,6 +110,7 @@ if LCD_ENABLED:
     except Exception as error:
 
         print("LCD initialization error:", error)
+        journal.error("Écran", error)
 
         display = None
 
@@ -101,6 +132,7 @@ shutdown_alerts = Event()
 
 
 def on_intrusion():
+    journal.add("security_events", "Intrusion", "ultrasons", "Alarme", d=security.get_status()["distance"])
 
     intrusion_pending.set()
 
@@ -125,6 +157,7 @@ command_manager = CommandManager(
 def cleanup():
 
     shutdown_alerts.set()
+    journal.close()
     intrusion_pending.set()
 
     if display is not None:
@@ -135,6 +168,7 @@ def cleanup():
     actuators.close()
 
 atexit.register(cleanup)
+journal.start(sensors)
 
 
 # ==========================================
@@ -185,7 +219,8 @@ def speak_response(ws, processor, response, resume_audio=False):
 
                 processor.reset()
 
-                speaker.speak(response)
+                if not speaker.speak(response):
+                    journal.add("errors", "Lecture audio", "vocal", "Indisponible")
 
                 time.sleep(AUDIO_COOLDOWN)
 
@@ -247,10 +282,13 @@ def manual_response(command):
         previous = state_manager.get_state()
         try:
             response = command_manager.execute(command)
+            record_command(command, "manuel", response)
             if command == "desactive_la_securite":
                 intrusion_pending.clear()
             state_manager.set_state(AssistantState.TALKING)
             spoken = speaker.speak(response)
+            if not spoken:
+                journal.add("errors", "Lecture audio", "manuel", "Indisponible")
             time.sleep(AUDIO_COOLDOWN)
             return response, spoken
         finally:
@@ -272,6 +310,7 @@ def announce_measure(name):
         return jsonify(response=response, spoken=spoken, **state_manager.get_status())
     except Exception as error:
         print("Measurement error:", error)
+        journal.error("Mesure", error)
         return jsonify(error="Measurement error"), 500
 
 
@@ -310,6 +349,7 @@ def status():
 def stop_ai():
 
     state_manager.disable_ai()
+    journal.add("events", "IA désactivée")
 
     return state_manager.get_status()
 
@@ -318,6 +358,7 @@ def stop_ai():
 def start_ai():
 
     state_manager.enable_ai()
+    journal.add("events", "IA activée")
 
     return state_manager.get_status()
 
@@ -341,9 +382,13 @@ def get_security():
 @app.route("/api/security/silence", methods=["POST"])
 def silence_security_alarm():
     try:
-        return jsonify(security.silence_alarm())
+        status = security.silence_alarm()
+        journal.add("security_events","Acquittement","manuel",
+                    "Alarme silencieuse" if status["alarm_silenced"] else "Sans alarme")
+        return jsonify(status)
     except Exception as error:
         print("Erreur arrêt buzzer:", error)
+        journal.error("Buzzer", error)
         return jsonify(error="Impossible de couper le buzzer"), 500
 
 
@@ -424,6 +469,7 @@ def control_device(name):
     except Exception as error:
 
         print("Hardware error:", error)
+        journal.error("Actionneur", error)
 
         return jsonify({
             "error": "Hardware error"
@@ -447,6 +493,7 @@ def receive_audio(ws):
         return
 
     print("Microphone connecte")
+    journal.add("events", "Microphone connecté")
 
     processor = None
     wake_stream = None
@@ -479,6 +526,7 @@ def receive_audio(ws):
                         if wake_stream is not None:
                             wake_stream.reset()
                         print("Veille manuelle ALUMO", flush=True)
+                        journal.add("events", "Veille manuelle")
                         send_state(ws, "sleep", "ALUMO en veille")
                     continue
 
@@ -492,6 +540,7 @@ def receive_audio(ws):
                                                 "state": state_manager.get_state()}))
                             continue
                         print("Réveil manuel ALUMO", flush=True)
+                        journal.add("events", "Réveil manuel")
                         send_state(ws, "awake")
                         processor.reset()
                         if wake_stream is not None:
@@ -567,6 +616,7 @@ def receive_audio(ws):
 
             # Retour en veille avant une nouvelle capture si 10 s se sont écoulées.
             if not processor.recording and state_manager.check_inactivity():
+                journal.add("events", "Veille automatique")
                 processor.reset()
                 if wake_stream is not None:
                     wake_stream.reset()
@@ -587,6 +637,7 @@ def receive_audio(ws):
                         send_state(ws, "sleep", "Dites ALUMO pour me réveiller")
                     if confidence is not None and state_manager.set_state(AssistantState.AWAKE):
                         print(f"Wake Word ALUMO détecté : {confidence:.2%}", flush=True)
+                        journal.add("events", "Réveil vocal")
                         send_state(ws, "awake")
                         processor.reset()
                         wake_stream.reset()
@@ -651,11 +702,14 @@ def receive_audio(ws):
                         )
                     except ValueError as error:
                         print("Audio rejeté:", error)
+                        journal.error("Prétraitement", error)
                         command, confidence = None, 0.0
 
                 latency = (
                     time.perf_counter() - start
                 ) * 1000
+                journal.add("ai_metrics", "Commande", "Wav2Vec2 + MLP", command or "Rejetée",
+                            confidence=confidence, ms=latency)
 
                 # Verifier que l'IA n'a pas ete arretee
                 if not state_manager.get_status()["ai_enabled"]:
@@ -698,10 +752,12 @@ def receive_audio(ws):
                     except Exception as error:
 
                         print("Execution error:", error)
+                        journal.error("Commande vocale", error)
 
                         response = None
                         executed = False
 
+                record_command(command, "vocal", response)
                 # Envoyer le resultat au telephone
                 ws.send(json.dumps({
 
@@ -727,6 +783,7 @@ def receive_audio(ws):
     except Exception as error:
 
         print("Connexion terminee:", error)
+        journal.error("Flux audio", error)
 
     finally:
 
@@ -740,6 +797,7 @@ def receive_audio(ws):
         session_lock.release()
 
         print("Microphone deconnecte")
+        journal.add("events", "Microphone déconnecté")
 
 
 # ==========================================

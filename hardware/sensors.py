@@ -25,6 +25,8 @@ class SensorManager:
 
         self.temperature = None
         self.humidity = None
+        self.read_ok = False
+        self.report_error = None
         self.last_read = float("-inf")
 
         # Initialiser le DHT22
@@ -74,6 +76,7 @@ class SensorManager:
                 return
 
             self.last_read = now
+            self.read_ok = False
 
             try:
 
@@ -85,10 +88,13 @@ class SensorManager:
 
                 if humidity is not None:
                     self.humidity = round(humidity, 1)
+                self.read_ok = temperature is not None and humidity is not None
 
             except (RuntimeError, TypeError) as error:
 
                 print("DHT22 error:", error)
+                if self.report_error:
+                    self.report_error("DHT22", error)
 
     # Temperature
     def get_temperature(self):
@@ -126,6 +132,8 @@ class SensorManager:
             except Exception as error:
 
                 print("Ultrasonic error:", error)
+                if self.report_error:
+                    self.report_error("Ultrasonic", error)
 
                 return None
 
@@ -148,6 +156,19 @@ class SensorManager:
                 "ultrasonic_available":
                     self.ultrasonic_available()
             }
+
+    def journal_snapshot(self):
+        with self.lock:
+            self.read_dht()
+            distance = self.get_distance()
+            issues = []
+            if not self.read_ok:
+                issues.append("DHT22 indisponible")
+            if distance is None:
+                issues.append("Distance indisponible")
+            return dict(temperature=self.temperature if self.read_ok else None,
+                        humidity=self.humidity if self.read_ok else None,
+                        distance=distance, status=", ".join(issues) or "OK")
 
     # Liberation des ressources
     def close(self):
