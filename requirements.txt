@@ -1,3 +1,27 @@
-sounddevice
-soundfile
+# ALUMO | Exécution sur Raspberry Pi OS 64 bits
+# Dépendances directes. Voir README.md pour les paquets système.
+Flask
+Flask-Sock
+simple-websocket
+
+# Traitement audio et modèles locaux
+numpy
+scipy
 librosa
+soundfile
+sounddevice
+ai-edge-litert
+torch
+transformers>=4.50,<5
+safetensors
+joblib
+scikit-learn
+piper-tts
+
+# GPIO, capteurs et affichage SPI
+gpiozero
+lgpio
+Adafruit-Blinka
+adafruit-circuitpython-dht
+spidev
+Pillow
