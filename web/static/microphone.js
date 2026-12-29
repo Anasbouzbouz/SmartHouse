@@ -14,6 +14,46 @@ let generation = 0;
 const statusText = document.getElementById("status");
 const level = document.getElementById("level");
 const startButton = document.getElementById("start");
+const wakeButton = document.getElementById("manual-wake");
+const wakeFeedback = document.getElementById("wake-feedback");
+let wakeTimer = null;
+let wakeState = "";
+
+function refreshWakeButton() {
+    const asleep = wakeState === "sleep";
+    const canSleep = wakeState === "waiting" || wakeState === "listening";
+    const showWake = asleep || !wakeState || wakeState === "disabled";
+    wakeButton.textContent = showWake ? "Réveiller ALUMO" : "Mettre ALUMO en veille";
+    wakeButton.className = showWake ? "primary" : "secondary";
+    wakeButton.disabled = !((asleep || canSleep) && aiEnabled &&
+        socket && socket.readyState === WebSocket.OPEN &&
+        !manualSpeaking && !remoteManualSpeaking && !wakeTimer && !stopping);
+}
+
+function wakeStateChanged(state) {
+    wakeState = state;
+    if (!state || state === "sleep" || state === "awake" || state === "disabled") {
+        clearTimeout(wakeTimer);
+        wakeTimer = null;
+        wakeFeedback.textContent = "";
+    }
+    refreshWakeButton();
+}
+
+wakeButton.addEventListener("click", () => {
+    refreshWakeButton();
+    if (wakeButton.disabled) return;
+    wakeButton.disabled = true;
+    const waking = wakeState === "sleep";
+    wakeFeedback.textContent = waking ? "Réveil en cours…" : "Mise en veille…";
+    wakeTimer = setTimeout(() => {
+        wakeTimer = null;
+        wakeFeedback.textContent = "Pas de réponse. Vérifiez la connexion et réessayez.";
+        refreshWakeButton();
+    }, 5000);
+    socket.send(JSON.stringify({type: waking ? "manual_wake" : "manual_sleep"}));
+});
+
 const stopButton = document.getElementById("stop");
 
 
@@ -133,6 +173,16 @@ async function startMicrophone() {
             }
 
             const result = JSON.parse(event.data);
+            if (result.type === "wake_refused") {
+                clearTimeout(wakeTimer);
+                wakeTimer = null;
+                wakeStateChanged(result.state);
+                wakeFeedback.textContent = "État actualisé. Réessayez si nécessaire.";
+                return;
+            }
+            if (result.type === "state") wakeStateChanged(result.state);
+
+
 
             clearTimeout(animationTimer);
 
@@ -363,6 +413,7 @@ async function stopMicrophone() {
         return;
     }
 
+    wakeStateChanged("");
     stopping = true;
     generation++;
 
@@ -521,3 +572,9 @@ window.addEventListener("load", async () => {
     }
 });
 
+
+new MutationObserver(() => {
+    const state = document.getElementById("face").dataset.state;
+    if (state && state !== wakeState) wakeStateChanged(state);
+    else refreshWakeButton();
+}).observe(document.getElementById("face"), {attributes:true, attributeFilter:["data-state"]});

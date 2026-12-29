@@ -42,6 +42,12 @@
 
         <p id="sample-rate"></p>
 
+        <button id="manual-wake" type="button" class="primary"
+                style="width:100%;margin-top:12px" disabled>
+            Réveiller ALUMO
+        </button>
+        <div id="wake-feedback" role="status" aria-live="polite"></div>
+
         <div class="button-row">
             <button id="start" class="primary">
                 Activer le microphone
@@ -135,7 +141,7 @@
 
 <script src="{{ url_for('static', filename='face.js') }}"></script>
 
-<script src="{{ url_for('static', filename='microphone.js') }}"></script>
+<script src="{{ url_for('static', filename='microphone.js') }}?v=manual-toggle-2"></script>
 
 <script src="{{ url_for('static', filename='controls.js') }}"></script>
 

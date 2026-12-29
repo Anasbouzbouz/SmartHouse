@@ -479,6 +479,39 @@ def receive_audio(ws):
 
                 config = json.loads(message)
 
+                if config.get("type") == "manual_sleep":
+                    with interaction_lock:
+                        if (processor is None or awaiting_resume or manual_busy.is_set()
+                                or state_manager.get_state() not in ("waiting", "listening")
+                                or not state_manager.set_state(AssistantState.SLEEP)):
+                            ws.send(json.dumps({"type": "wake_refused",
+                                                "state": state_manager.get_state()}))
+                            continue
+                        processor.reset()
+                        if wake_stream is not None:
+                            wake_stream.reset()
+                        print("Veille manuelle ALUMO", flush=True)
+                        send_state(ws, "sleep", "ALUMO en veille")
+                    continue
+
+                if config.get("type") == "manual_wake":
+                    # Utiliser uniquement le flux micro déjà configuré.
+                    with interaction_lock:
+                        if (processor is None or awaiting_resume or manual_busy.is_set()
+                                or state_manager.get_state() != "sleep"
+                                or not state_manager.set_state(AssistantState.AWAKE)):
+                            ws.send(json.dumps({"type": "wake_refused",
+                                                "state": state_manager.get_state()}))
+                            continue
+                        print("Réveil manuel ALUMO", flush=True)
+                        send_state(ws, "awake")
+                        processor.reset()
+                        if wake_stream is not None:
+                            wake_stream.reset()
+                        awaiting_resume = resume_ack_supported
+                        speak_response(ws, processor, "wake_up", resume_audio=resume_ack_supported)
+                    continue
+
                 if config.get("type") == "resume_audio":
                     awaiting_resume = False
                     if processor is not None:
@@ -552,6 +585,8 @@ def receive_audio(ws):
                 send_state(ws, "sleep")
 
             # En veille, seul le petit modèle LiteRT reçoit l'audio du téléphone.
+            if wake_stream is None and state_manager.get_state() == "sleep":
+                continue
             if wake_stream is not None and state_manager.get_state() == "sleep":
                 with interaction_lock:
                     if (seen_epoch != audio_epoch or not state_manager.can_listen()
